@@ -115,19 +115,37 @@ whatsappRouter.post('/', verifyMetaSignature, async (req: Request, res: Response
     } else if (['image', 'audio', 'video', 'document', 'voice'].includes(message.type)) {
       const conversation = await getOrCreateConversation(from, profileName);
       const isAudio = message.type === 'audio' || message.type === 'voice';
+      const isImage = message.type === 'image';
       const audioMedia = (message as any).audio ?? (message as any).voice;
+      const imageMedia = (message as any).image;
+      const imageCaption = typeof imageMedia?.caption === 'string' ? imageMedia.caption.trim() : '';
+
+      let content = `[${message.type} attachment]`;
+      let metadata: Record<string, unknown> | undefined = undefined;
+
+      if (isAudio && audioMedia?.id) {
+        content = '[Nota de voz]';
+        metadata = {
+          mediaType: 'audio',
+          mediaId: audioMedia.id,
+          mimeType: audioMedia.mime_type || 'audio/ogg',
+        };
+      } else if (isImage && imageMedia?.id) {
+        content = imageCaption ? `[Imagen] ${imageCaption}` : '[Imagen]';
+        metadata = {
+          mediaType: 'image',
+          mediaId: imageMedia.id,
+          mimeType: imageMedia.mime_type || 'image/jpeg',
+          caption: imageCaption || undefined,
+        };
+      }
+
       await saveMessage({
         conversationId: conversation.id,
         role: 'user',
-        content: isAudio ? '[Nota de voz]' : `[${message.type} attachment]`,
+        content,
         whatsappMessageId: waMessageId,
-        metadata: isAudio && audioMedia?.id
-          ? {
-              mediaType: 'audio',
-              mediaId: audioMedia.id,
-              mimeType: audioMedia.mime_type || 'audio/ogg',
-            }
-          : undefined,
+        metadata,
       });
 
       if (conversation.mode === 'human') return;
