@@ -191,7 +191,7 @@ crmRouter.get('/conversations/:id/messages', async (req: CrmRequest, res: Respon
     const { data: messages, error: msgError } = await supabase
       .from('messages')
       .select(
-        'id, conversation_id, wa_message_id, direction, sender, body, staff_user_id, staff_name, delivery_status, created_at'
+        'id, conversation_id, wa_message_id, direction, sender, body, tool_calls, staff_user_id, staff_name, delivery_status, created_at'
       )
       .eq('conversation_id', conversationId)
       .order('created_at', { ascending: true })
@@ -567,5 +567,47 @@ crmRouter.get('/admin/sales-summary', async (req: CrmRequest, res: Response) => 
   } catch (err) {
     console.error('❌ [GET /crm/admin/sales-summary] Error:', err);
     res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+crmRouter.get('/media/:mediaId', async (req: CrmRequest, res: Response) => {
+  const mediaId = String(req.params.mediaId || '').trim();
+  if (!mediaId) {
+    res.status(400).json({ error: 'mediaId is required' });
+    return;
+  }
+
+  const token = process.env.WHATSAPP_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || '';
+  if (!token) {
+    res.status(500).json({ error: 'WhatsApp access token is not configured' });
+    return;
+  }
+
+  try {
+    const metaRes = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(mediaId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const metaJson: any = await metaRes.json().catch(() => ({}));
+    if (!metaRes.ok || !metaJson?.url) {
+      res.status(404).json({ error: 'Media not found or expired on WhatsApp' });
+      return;
+    }
+
+    const fileRes = await fetch(metaJson.url, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!fileRes.ok) {
+      res.status(502).json({ error: 'Failed to download media from WhatsApp' });
+      return;
+    }
+
+    const contentType = fileRes.headers.get('content-type') || metaJson.mime_type || 'audio/ogg';
+    const arrayBuffer = await fileRes.arrayBuffer();
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.send(Buffer.from(arrayBuffer));
+  } catch (err) {
+    console.error('❌ [GET /crm/media/:mediaId] Error:', err);
+    res.status(500).json({ error: 'Failed to proxy WhatsApp media' });
   }
 });
