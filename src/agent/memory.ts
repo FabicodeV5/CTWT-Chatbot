@@ -51,33 +51,48 @@ export async function isDuplicateInboundMessage(waMessageId: string): Promise<bo
 
 export async function saveMessage(params: {
   conversationId: string;
-  role: 'user' | 'assistant' | 'system';
+  role: 'user' | 'assistant' | 'system' | 'staff';
   content: string;
-  whatsappMessageId?: string;
+  whatsappMessageId?: string | null;
   metadata?: Record<string, unknown>;
+  staffUserId?: string | null;
+  staffName?: string | null;
+  deliveryStatus?: string;
 }) {
   const isUser = params.role === 'user';
+  const sender =
+    params.role === 'user' ? 'customer' : params.role === 'assistant' ? 'bot' : 'staff';
 
-  const { error } = await supabase.from('messages').insert({
-    conversation_id: params.conversationId,
-    wa_message_id: params.whatsappMessageId ?? null,
-    direction: isUser ? 'in' : 'out',
-    sender: params.role === 'user' ? 'customer' : params.role === 'assistant' ? 'bot' : 'staff',
-    body: params.content,
-    tool_calls: params.metadata ?? null,
-  });
+  const { data, error } = await supabase
+    .from('messages')
+    .insert({
+      conversation_id: params.conversationId,
+      wa_message_id: params.whatsappMessageId ?? null,
+      direction: isUser ? 'in' : 'out',
+      sender,
+      body: params.content,
+      tool_calls: params.metadata ?? null,
+      staff_user_id: params.staffUserId ?? null,
+      staff_name: params.staffName ?? null,
+      delivery_status: params.deliveryStatus ?? 'sent',
+    })
+    .select('*')
+    .single();
 
   if (error) {
     console.error('Failed to save message:', error.message);
+    return null;
   }
+
+  return data;
 }
 
 export async function getRecentMessages(conversationId: string, limit = 12) {
   const { data, error } = await supabase
     .from('messages')
-    .select('sender, body')
+    .select('sender, body, created_at')
     .eq('conversation_id', conversationId)
-    .in('sender', ['customer', 'bot'])
+    .in('sender', ['customer', 'bot', 'staff'])
     .order('created_at', { ascending: false })
     .limit(limit);
 
@@ -85,6 +100,7 @@ export async function getRecentMessages(conversationId: string, limit = 12) {
 
   return data.reverse().map((row: any) => ({
     role: (row.sender === 'customer' ? 'user' : 'assistant') as 'user' | 'assistant',
-    content: row.body,
+    content: String(row.body ?? ''),
+    createdAt: row.created_at as string | undefined,
   }));
 }
