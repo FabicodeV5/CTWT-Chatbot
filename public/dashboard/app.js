@@ -503,5 +503,225 @@
     } catch { signOut(); }
   }
 
+
+  // --- Admin Panel Logic ---
+  const adminEls = {
+    navTabs: document.getElementById('nav-tabs'),
+    tabInbox: document.getElementById('tab-inbox'),
+    tabAdmin: document.getElementById('tab-admin'),
+    workspaceView: document.getElementById('workspace-view'),
+    adminView: document.getElementById('admin-view'),
+    refreshBtn: document.getElementById('refresh-admin-btn'),
+    kpiOrders: document.getElementById('kpi-orders'),
+    kpiUnits: document.getElementById('kpi-units'),
+    kpiRevenue: document.getElementById('kpi-revenue'),
+    advisorSalesBody: document.getElementById('advisor-sales-body'),
+    recentSalesBody: document.getElementById('recent-sales-body'),
+    addStaffForm: document.getElementById('add-staff-form'),
+    staffFullName: document.getElementById('staff-fullname'),
+    staffEmail: document.getElementById('staff-email'),
+    staffPassword: document.getElementById('staff-password'),
+    staffRole: document.getElementById('staff-role'),
+    staffBranch: document.getElementById('staff-branch'),
+    addStaffBtn: document.getElementById('add-staff-btn'),
+    staffFormStatus: document.getElementById('staff-form-status'),
+    staffTableBody: document.getElementById('staff-table-body'),
+  };
+
+  function formatMoney(amount, currency = 'GYD') {
+    return `${currency} ${Number(amount || 0).toLocaleString()}`;
+  }
+
+  function switchTab(tab) {
+    const isAdmin = tab === 'admin';
+    adminEls.tabInbox?.classList.toggle('active', !isAdmin);
+    adminEls.tabAdmin?.classList.toggle('active', isAdmin);
+    adminEls.workspaceView?.classList.toggle('hidden', isAdmin);
+    adminEls.adminView?.classList.toggle('hidden', !isAdmin);
+    if (isAdmin) loadAdminData();
+  }
+
+  function renderStaffTable(staffRows) {
+    const tbody = adminEls.staffTableBody;
+    if (!tbody) return;
+    tbody.textContent = '';
+    if (!staffRows.length) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 5;
+      td.textContent = 'No staff members found.';
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    for (const s of staffRows) {
+      const tr = document.createElement('tr');
+      const nameTd = document.createElement('td');
+      const strong = document.createElement('strong');
+      strong.textContent = s.full_name;
+      const emailDiv = document.createElement('div');
+      emailDiv.style.fontSize = '11px';
+      emailDiv.style.color = '#64748b';
+      emailDiv.textContent = s.email;
+      nameTd.append(strong, emailDiv);
+
+      const roleTd = document.createElement('td');
+      roleTd.textContent = s.role;
+
+      const branchTd = document.createElement('td');
+      branchTd.textContent = s.branch || 'All';
+
+      const statusTd = document.createElement('td');
+      const pill = document.createElement('span');
+      pill.className = `status-pill ${s.is_active ? 'active' : 'inactive'}`;
+      pill.textContent = s.is_active ? 'Active' : 'Inactive';
+      statusTd.appendChild(pill);
+
+      const actionTd = document.createElement('td');
+      if (s.id === state.session?.staff?.id) {
+        actionTd.textContent = 'You';
+      } else {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-xs';
+        btn.textContent = s.is_active ? 'Deactivate' : 'Activate';
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          const res = await apiFetch(`/crm/admin/staff/${encodeURIComponent(s.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ isActive: !s.is_active }),
+          });
+          if (res.ok) loadAdminData();
+          else btn.disabled = false;
+        });
+        actionTd.appendChild(btn);
+      }
+
+      tr.append(nameTd, roleTd, branchTd, statusTd, actionTd);
+      tbody.appendChild(tr);
+    }
+  }
+
+  function renderSalesSummary(data) {
+    if (!data) return;
+    const t = data.totals || {};
+    if (adminEls.kpiOrders) adminEls.kpiOrders.textContent = String(t.salesCount || 0);
+    if (adminEls.kpiUnits) adminEls.kpiUnits.textContent = String(t.totalUnits || 0);
+    if (adminEls.kpiRevenue) adminEls.kpiRevenue.textContent = formatMoney(t.totalRevenue || 0, t.currency || 'GYD');
+
+    const advBody = adminEls.advisorSalesBody;
+    if (advBody) {
+      advBody.textContent = '';
+      const advisors = data.byAdvisor || [];
+      if (!advisors.length) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 5;
+        td.textContent = 'No confirmed sales recorded yet.';
+        tr.appendChild(td);
+        advBody.appendChild(tr);
+      } else {
+        for (const a of advisors) {
+          const tr = document.createElement('tr');
+          [a.advisorName, a.soldByType, String(a.salesCount), String(a.totalUnits), formatMoney(a.totalRevenue, a.currency)].forEach((val) => {
+            const td = document.createElement('td');
+            td.textContent = val;
+            tr.appendChild(td);
+          });
+          advBody.appendChild(tr);
+        }
+      }
+    }
+
+    const recBody = adminEls.recentSalesBody;
+    if (recBody) {
+      recBody.textContent = '';
+      const recent = data.recentSales || [];
+      if (!recent.length) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 4;
+        td.textContent = 'No recent sales.';
+        tr.appendChild(td);
+        recBody.appendChild(tr);
+      } else {
+        for (const r of recent) {
+          const tr = document.createElement('tr');
+          [r.customerName, `${r.productTitle} (x${r.quantity})`, r.advisorName, formatMoney(r.totalAmount, r.currency)].forEach((val) => {
+            const td = document.createElement('td');
+            td.textContent = val;
+            tr.appendChild(td);
+          });
+          recBody.appendChild(tr);
+        }
+      }
+    }
+  }
+
+  async function loadAdminData() {
+    if (state.session?.staff?.role !== 'admin') return;
+    try {
+      const [staffRes, salesRes] = await Promise.all([
+        apiFetch('/crm/admin/staff'),
+        apiFetch('/crm/admin/sales-summary'),
+      ]);
+      if (staffRes.ok) {
+        const sData = await staffRes.json();
+        renderStaffTable(sData.staff || []);
+      }
+      if (salesRes.ok) {
+        const salesData = await salesRes.json();
+        renderSalesSummary(salesData);
+      }
+    } catch {
+      // Handled by apiFetch
+    }
+  }
+
+  adminEls.tabInbox?.addEventListener('click', () => switchTab('inbox'));
+  adminEls.tabAdmin?.addEventListener('click', () => switchTab('admin'));
+  adminEls.refreshBtn?.addEventListener('click', loadAdminData);
+
+  adminEls.addStaffForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    adminEls.staffFormStatus.classList.remove('error');
+    adminEls.staffFormStatus.textContent = 'Creating staff account...';
+    adminEls.addStaffBtn.disabled = true;
+    try {
+      const res = await apiFetch('/crm/admin/staff', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: adminEls.staffFullName.value.trim(),
+          email: adminEls.staffEmail.value.trim(),
+          password: adminEls.staffPassword.value,
+          role: adminEls.staffRole.value,
+          branch: adminEls.staffBranch.value,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        adminEls.staffFormStatus.classList.add('error');
+        adminEls.staffFormStatus.textContent = data.error || 'Failed to create staff member';
+        return;
+      }
+      adminEls.addStaffForm.reset();
+      adminEls.staffFormStatus.textContent = `Created ${data.staff.full_name} (${data.staff.email})`;
+      await loadAdminData();
+    } catch {
+      adminEls.staffFormStatus.classList.add('error');
+      adminEls.staffFormStatus.textContent = 'Network error creating staff member';
+    } finally {
+      adminEls.addStaffBtn.disabled = false;
+    }
+  });
+
+  const _origShowApp = showApp;
+  showApp = function () {
+    _origShowApp();
+    const isAdmin = state.session?.staff?.role === 'admin';
+    adminEls.navTabs?.classList.toggle('hidden', !isAdmin);
+    switchTab('inbox');
+  };
+
   init();
 })();
