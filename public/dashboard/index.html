@@ -69,6 +69,7 @@
             </div>
             <div class="chat-actions">
               <span id="chat-mode-badge" class="mode-pill">Bot Mode</span>
+              <button id="record-sale-btn" type="button" class="btn-secondary">Record Sale</button>
               <button id="toggle-mode-btn" type="button" class="btn-secondary">Pause Bot (Take Over)</button>
             </div>
           </div>
@@ -193,6 +194,53 @@
       </div>
     </section>
   
+  </div>
+
+  <!-- Record Sale Modal -->
+  <div id="sale-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Record Customer Sale</h3>
+        <button id="close-sale-modal" type="button" class="btn-xs">✕</button>
+      </div>
+      <p id="sale-customer-label" class="subtitle"></p>
+      <form id="record-sale-form">
+        <div class="modal-grid">
+          <div class="field-full">
+            <label for="sale-product">Product / Item</label>
+            <input id="sale-product" type="text" required placeholder="e.g. HP Pavilion 15 Laptop" />
+          </div>
+          <div>
+            <label for="sale-qty">Quantity</label>
+            <input id="sale-qty" type="number" min="1" step="1" value="1" required />
+          </div>
+          <div>
+            <label for="sale-unit-price">Unit Price</label>
+            <input id="sale-unit-price" type="number" min="0" step="0.01" required placeholder="0.00" />
+          </div>
+          <div>
+            <label for="sale-currency">Currency</label>
+            <select id="sale-currency">
+              <option value="GYD">GYD</option>
+              <option value="USD">USD</option>
+            </select>
+          </div>
+          <div>
+            <label>Total</label>
+            <div id="sale-total-preview" class="sale-total-box">GYD 0</div>
+          </div>
+          <div class="field-full">
+            <label for="sale-notes">Notes (Optional)</label>
+            <input id="sale-notes" type="text" placeholder="Branch, pickup/delivery, receipt #..." />
+          </div>
+        </div>
+        <p id="sale-form-status" class="form-status"></p>
+        <div class="modal-actions">
+          <button id="cancel-sale-btn" type="button" class="btn-secondary">Cancel</button>
+          <button id="submit-sale-btn" type="submit" class="btn-primary">Save Sale</button>
+        </div>
+      </form>
+    </div>
   </div>
 </body>
 </html>
