@@ -723,5 +723,114 @@
     switchTab('inbox');
   };
 
+
+  // --- Record Sale Modal Logic ---
+  const saleEls = {
+    openBtn: document.getElementById('record-sale-btn'),
+    modal: document.getElementById('sale-modal'),
+    closeBtn: document.getElementById('close-sale-modal'),
+    cancelBtn: document.getElementById('cancel-sale-btn'),
+    customerLabel: document.getElementById('sale-customer-label'),
+    form: document.getElementById('record-sale-form'),
+    product: document.getElementById('sale-product'),
+    qty: document.getElementById('sale-qty'),
+    unitPrice: document.getElementById('sale-unit-price'),
+    currency: document.getElementById('sale-currency'),
+    totalPreview: document.getElementById('sale-total-preview'),
+    notes: document.getElementById('sale-notes'),
+    status: document.getElementById('sale-form-status'),
+    submitBtn: document.getElementById('submit-sale-btn'),
+  };
+
+  function updateSaleTotalPreview() {
+    const qty = Math.max(1, Number(saleEls.qty?.value) || 1);
+    const price = Math.max(0, Number(saleEls.unitPrice?.value) || 0);
+    const cur = saleEls.currency?.value || 'GYD';
+    if (saleEls.totalPreview) {
+      saleEls.totalPreview.textContent = `${cur} ${(qty * price).toLocaleString()}`;
+    }
+  }
+
+  function openSaleModal() {
+    const c = state.activeConversation;
+    if (!c || !saleEls.modal) return;
+    saleEls.form?.reset();
+    if (saleEls.qty) saleEls.qty.value = '1';
+    if (saleEls.currency) saleEls.currency.value = 'GYD';
+    if (saleEls.status) {
+      saleEls.status.textContent = '';
+      saleEls.status.classList.remove('error');
+    }
+    if (saleEls.customerLabel) {
+      const advisor = state.session?.staff?.fullName || 'Staff';
+      saleEls.customerLabel.textContent = `Customer: ${c.customer_name || c.wa_user_id} (${c.wa_user_id}) • Advisor: ${advisor}`;
+    }
+    updateSaleTotalPreview();
+    saleEls.modal.classList.remove('hidden');
+    saleEls.product?.focus();
+  }
+
+  function closeSaleModal() {
+    saleEls.modal?.classList.add('hidden');
+  }
+
+  saleEls.openBtn?.addEventListener('click', openSaleModal);
+  saleEls.closeBtn?.addEventListener('click', closeSaleModal);
+  saleEls.cancelBtn?.addEventListener('click', closeSaleModal);
+  saleEls.modal?.addEventListener('click', (e) => {
+    if (e.target === saleEls.modal) closeSaleModal();
+  });
+  saleEls.qty?.addEventListener('input', updateSaleTotalPreview);
+  saleEls.unitPrice?.addEventListener('input', updateSaleTotalPreview);
+  saleEls.currency?.addEventListener('change', updateSaleTotalPreview);
+
+  saleEls.form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const c = state.activeConversation;
+    if (!c) return;
+
+    const quantity = Math.max(1, Number(saleEls.qty.value) || 1);
+    const unitPrice = Math.max(0, Number(saleEls.unitPrice.value) || 0);
+    const totalAmount = Number((quantity * unitPrice).toFixed(2));
+    const currency = saleEls.currency.value || 'GYD';
+
+    saleEls.submitBtn.disabled = true;
+    saleEls.status.classList.remove('error');
+    saleEls.status.textContent = 'Saving sale...';
+
+    try {
+      const res = await apiFetch('/crm/sales', {
+        method: 'POST',
+        body: JSON.stringify({
+          phone: c.wa_user_id,
+          customerName: c.customer_name || undefined,
+          conversationId: c.id,
+          productTitle: saleEls.product.value.trim(),
+          quantity,
+          unitPrice,
+          totalAmount,
+          currency,
+          soldByType: 'human',
+          source: 'whatsapp_human',
+          status: 'confirmed',
+          notes: saleEls.notes.value.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        saleEls.status.classList.add('error');
+        saleEls.status.textContent = data.error || 'Failed to save sale';
+        return;
+      }
+      els.replyStatus.textContent = `Sale recorded: ${currency} ${totalAmount.toLocaleString()}`;
+      closeSaleModal();
+    } catch {
+      saleEls.status.classList.add('error');
+      saleEls.status.textContent = 'Network error saving sale';
+    } finally {
+      saleEls.submitBtn.disabled = false;
+    }
+  });
+
   init();
 })();
