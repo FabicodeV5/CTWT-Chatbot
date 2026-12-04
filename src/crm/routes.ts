@@ -269,7 +269,7 @@ crmRouter.post('/conversations/:id/reply', async (req: CrmRequest, res: Response
     syncCustomerOnMessage({
       waUserId: conversation.wa_user_id,
       customerName: conversation.customer_name ?? undefined,
-      sender: 'human',
+      sender: 'staff',
       messageBody: messageText,
       mode: parsed.data.pauseBot ? 'human' : (conversation.mode as 'bot' | 'human'),
     }).catch(() => {});
