@@ -29,6 +29,10 @@
       <div class="topbar-left">
         <span class="brand-pill">CTWT WhatsApp</span>
         <span id="sync-status" class="sync-status">Live</span>
+        <nav id="nav-tabs" class="nav-tabs hidden">
+          <button id="tab-inbox" type="button" class="nav-tab active">Inbox</button>
+          <button id="tab-admin" type="button" class="nav-tab">Admin</button>
+        </nav>
       </div>
       <div class="topbar-right">
         <button id="alerts-btn" type="button" class="btn-ghost">Alerts: Off</button>
@@ -37,7 +41,7 @@
       </div>
     </header>
 
-    <main class="workspace">
+    <main id="workspace-view" class="workspace">
       <aside class="sidebar">
         <div class="sidebar-controls">
           <input id="search-input" type="search" placeholder="Search name, phone, or message..." />
@@ -87,6 +91,108 @@
         </div>
       </section>
     </main>
+
+    <section id="admin-view" class="admin-view hidden">
+      <div class="admin-header">
+        <div>
+          <h2>Admin Panel</h2>
+          <p class="subtitle">Manage store advisors and track sales performance by team member.</p>
+        </div>
+        <button id="refresh-admin-btn" type="button" class="btn-secondary">Refresh Data</button>
+      </div>
+
+      <div class="admin-grid">
+        <div class="admin-card">
+          <h3>Sales by Advisor</h3>
+          <div class="kpi-row">
+            <div class="kpi-box">
+              <span class="kpi-label">Total Orders</span>
+              <strong id="kpi-orders">0</strong>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">Units Sold</span>
+              <strong id="kpi-units">0</strong>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">Total Revenue</span>
+              <strong id="kpi-revenue">GYD 0</strong>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Advisor</th>
+                  <th>Channel</th>
+                  <th>Orders</th>
+                  <th>Units</th>
+                  <th>Revenue</th>
+                </tr>
+              </thead>
+              <tbody id="advisor-sales-body">
+                <tr><td colspan="5">Loading sales...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h4 class="sub-heading">Recent Confirmed Sales</h4>
+          <div class="table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Product</th>
+                  <th>Advisor</th>
+                  <th>Total</th>
+                </tr>
+              </thead>
+              <tbody id="recent-sales-body">
+                <tr><td colspan="4">Loading recent sales...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <h3>Team Management</h3>
+          <form id="add-staff-form" class="staff-form-grid">
+            <input id="staff-fullname" type="text" required placeholder="Full Name (e.g. Sarah Ali)" />
+            <input id="staff-email" type="email" required placeholder="Email (sarah@ctwtech.com)" />
+            <input id="staff-password" type="password" required minlength="6" placeholder="Temp Password (min 6 chars)" />
+            <select id="staff-role">
+              <option value="agent">Role: Agent</option>
+              <option value="admin">Role: Admin</option>
+            </select>
+            <select id="staff-branch">
+              <option value="All">Branch: All</option>
+              <option value="Mandela Ave">Branch: Mandela Ave</option>
+              <option value="Giftland Mall">Branch: Giftland Mall</option>
+            </select>
+            <button id="add-staff-btn" type="submit" class="btn-primary">Add Staff Member</button>
+          </form>
+          <p id="staff-form-status" class="form-status"></p>
+
+          <div class="table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Role</th>
+                  <th>Branch</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="staff-table-body">
+                <tr><td colspan="5">Loading staff...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  
   </div>
 </body>
 </html>
