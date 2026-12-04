@@ -1,0 +1,386 @@
+(() => {
+  const STORAGE_KEY = 'ctwt_inbox_session_v1';
+  const POLL_MS = 3000;
+
+  const state = {
+    session: null,
+    conversations: [],
+    selectedId: null,
+    activeConversation: null,
+    messages: [],
+    filter: 'all',
+    search: '',
+    pollTimer: null,
+    isSending: false,
+  };
+
+  const els = {
+    loginView: document.getElementById('login-view'),
+    appView: document.getElementById('app-view'),
+    loginForm: document.getElementById('login-form'),
+    emailInput: document.getElementById('email-input'),
+    passwordInput: document.getElementById('password-input'),
+    loginError: document.getElementById('login-error'),
+    loginBtn: document.getElementById('login-btn'),
+    syncStatus: document.getElementById('sync-status'),
+    staffBadge: document.getElementById('staff-badge'),
+    logoutBtn: document.getElementById('logout-btn'),
+    searchInput: document.getElementById('search-input'),
+    filterBtns: Array.from(document.querySelectorAll('.filter-btn')),
+    convList: document.getElementById('conversation-list'),
+    emptyState: document.getElementById('empty-state'),
+    chatContainer: document.getElementById('chat-container'),
+    chatName: document.getElementById('chat-customer-name'),
+    chatMeta: document.getElementById('chat-customer-meta'),
+    chatModeBadge: document.getElementById('chat-mode-badge'),
+    toggleModeBtn: document.getElementById('toggle-mode-btn'),
+    messageList: document.getElementById('message-list'),
+    replyForm: document.getElementById('reply-form'),
+    pauseBotCheckbox: document.getElementById('pause-bot-checkbox'),
+    replyStatus: document.getElementById('reply-status'),
+    replyInput: document.getElementById('reply-input'),
+    sendBtn: document.getElementById('send-btn'),
+  };
+
+  function saveSession(session) {
+    state.session = session;
+    if (session) localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    else localStorage.removeItem(STORAGE_KEY);
+  }
+
+  function loadSession() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+
+  async function refreshAccessToken() {
+    if (!state.session?.refreshToken) return false;
+    const res = await fetch('/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: state.session.refreshToken }),
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    saveSession({
+      ...state.session,
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken || state.session.refreshToken,
+      expiresAt: data.expiresAt ?? null,
+    });
+    return true;
+  }
+
+  async function apiFetch(path, options = {}, retried = false) {
+    const headers = {
+      ...(options.headers || {}),
+      Authorization: `Bearer ${state.session?.accessToken || ''}`,
+    };
+    if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+    const res = await fetch(path, { ...options, headers });
+    if (res.status === 401 && !retried) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed) return apiFetch(path, options, true);
+      signOut();
+      throw new Error('Session expired');
+    }
+    return res;
+  }
+
+  function formatTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const now = new Date();
+    return d.toDateString() === now.toDateString()
+      ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+
+  function showLogin(errorMsg = '') {
+    stopPolling();
+    els.appView.classList.add('hidden');
+    els.loginView.classList.remove('hidden');
+    if (errorMsg) {
+      els.loginError.textContent = errorMsg;
+      els.loginError.classList.remove('hidden');
+    } else {
+      els.loginError.classList.add('hidden');
+    }
+  }
+
+  function showApp() {
+    els.loginView.classList.add('hidden');
+    els.appView.classList.remove('hidden');
+    const s = state.session?.staff;
+    els.staffBadge.textContent = s ? `${s.fullName} (${s.role})` : '';
+    startPolling();
+  }
+
+  function signOut() {
+    saveSession(null);
+    state.conversations = [];
+    state.selectedId = null;
+    state.activeConversation = null;
+    state.messages = [];
+    showLogin();
+  }
+
+  function renderConversations() {
+    const list = els.convList;
+    list.textContent = '';
+    const filtered = state.conversations.filter((c) => {
+      if (state.filter === 'unread' && !(c.unread_count > 0)) return false;
+      if (state.filter === 'human' && c.mode !== 'human') return false;
+      if (state.filter === 'bot' && c.mode === 'human') return false;
+      return true;
+    });
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'conv-item';
+      empty.textContent = 'No conversations match this filter.';
+      list.appendChild(empty);
+      return;
+    }
+    for (const c of filtered) {
+      const item = document.createElement('div');
+      item.className = `conv-item${c.id === state.selectedId ? ' active' : ''}`;
+      item.addEventListener('click', () => selectConversation(c.id));
+
+      const top = document.createElement('div');
+      top.className = 'conv-top';
+      const name = document.createElement('div');
+      name.className = 'conv-name';
+      name.textContent = c.customer_name || c.wa_user_id;
+      const time = document.createElement('div');
+      time.className = 'conv-time';
+      time.textContent = formatTime(c.last_message_at || c.created_at);
+      top.append(name, time);
+
+      const previewRow = document.createElement('div');
+      previewRow.className = 'conv-preview-row';
+      const preview = document.createElement('div');
+      preview.className = 'conv-preview';
+      const prefix = c.last_message_sender === 'staff' ? 'Staff: ' : c.last_message_sender === 'bot' ? 'Bot: ' : '';
+      preview.textContent = `${prefix}${c.last_message_preview || 'No messages yet'}`;
+      previewRow.appendChild(preview);
+
+      if (c.unread_count > 0) {
+        const badge = document.createElement('span');
+        badge.className = 'unread-badge';
+        badge.textContent = String(c.unread_count);
+        previewRow.appendChild(badge);
+      }
+
+      const tags = document.createElement('div');
+      tags.className = 'conv-tags';
+      const modeTag = document.createElement('span');
+      const isHuman = c.mode === 'human';
+      modeTag.className = `mini-pill ${isHuman ? 'human' : 'bot'}`;
+      modeTag.textContent = isHuman ? 'Human' : 'Bot';
+      tags.appendChild(modeTag);
+
+      if (c.assigned_staff_name) {
+        const agentTag = document.createElement('span');
+        agentTag.className = 'mini-pill agent';
+        agentTag.textContent = c.assigned_staff_name;
+        tags.appendChild(agentTag);
+      }
+
+      item.append(top, previewRow, tags);
+      list.appendChild(item);
+    }
+  }
+
+  function renderChatHeader() {
+    const c = state.activeConversation;
+    if (!c) return;
+    els.chatName.textContent = c.customer_name || c.wa_user_id;
+    const assigned = c.assigned_staff_name ? ` • Last advisor: ${c.assigned_staff_name}` : '';
+    els.chatMeta.textContent = `WhatsApp: ${c.wa_user_id}${assigned}`;
+    const isHuman = c.mode === 'human';
+    els.chatModeBadge.textContent = isHuman ? 'Human Mode (Bot Paused)' : 'AI Bot Active';
+    els.chatModeBadge.className = `mode-pill ${isHuman ? 'human' : 'bot'}`;
+    els.toggleModeBtn.textContent = isHuman ? 'Resume AI Bot' : 'Pause Bot (Take Over)';
+  }
+
+  function renderMessages(scrollToBottom = false) {
+    const list = els.messageList;
+    const wasNearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    list.textContent = '';
+    for (const m of state.messages) {
+      const senderType = m.sender === 'customer' ? 'customer' : m.sender === 'bot' ? 'bot' : 'staff';
+      const dir = m.direction === 'in' || senderType === 'customer' ? 'in' : 'out';
+      const row = document.createElement('div');
+      row.className = `msg-row ${dir} ${senderType}`;
+      const meta = document.createElement('div');
+      meta.className = 'msg-meta';
+      const tag = document.createElement('span');
+      tag.className = 'sender-tag';
+      tag.textContent = senderType === 'customer'
+        ? (state.activeConversation?.customer_name || 'Customer')
+        : senderType === 'bot' ? 'AI Bot' : `Staff: ${m.staff_name || 'Advisor'}`;
+      const time = document.createElement('span');
+      time.textContent = formatTime(m.created_at);
+      meta.append(tag, time);
+      const bubble = document.createElement('div');
+      bubble.className = 'msg-bubble';
+      bubble.textContent = m.body || '';
+      row.append(meta, bubble);
+      list.appendChild(row);
+    }
+    if (scrollToBottom || wasNearBottom) list.scrollTop = list.scrollHeight;
+  }
+
+  async function fetchConversations() {
+    const q = state.search ? `&q=${encodeURIComponent(state.search)}` : '';
+    const res = await apiFetch(`/crm/conversations?limit=60${q}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    state.conversations = data.conversations || [];
+    renderConversations();
+  }
+
+  async function fetchMessages(conversationId, scroll = false) {
+    if (!conversationId) return;
+    const res = await apiFetch(`/crm/conversations/${encodeURIComponent(conversationId)}/messages?limit=150`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (state.selectedId !== conversationId) return;
+    state.activeConversation = data.conversation;
+    state.messages = data.messages || [];
+    renderChatHeader();
+    renderMessages(scroll);
+  }
+
+  async function selectConversation(conversationId) {
+    state.selectedId = conversationId;
+    els.emptyState.classList.add('hidden');
+    els.chatContainer.classList.remove('hidden');
+    renderConversations();
+    await fetchMessages(conversationId, true);
+    await fetchConversations();
+  }
+
+  async function pollOnce() {
+    if (!state.session || document.hidden) return;
+    try {
+      await fetchConversations();
+      if (state.selectedId) await fetchMessages(state.selectedId, false);
+      els.syncStatus.textContent = `Synced ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+    } catch {
+      els.syncStatus.textContent = 'Reconnecting...';
+    }
+  }
+
+  function startPolling() {
+    stopPolling();
+    pollOnce();
+    state.pollTimer = setInterval(pollOnce, POLL_MS);
+  }
+
+  function stopPolling() {
+    if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+  }
+
+  els.loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    els.loginError.classList.add('hidden');
+    els.loginBtn.disabled = true;
+    els.loginBtn.textContent = 'Signing in...';
+    try {
+      const res = await fetch('/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: els.emailInput.value.trim(), password: els.passwordInput.value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { showLogin(data.error || 'Login failed'); return; }
+      saveSession(data);
+      els.passwordInput.value = '';
+      showApp();
+    } catch {
+      showLogin('Network error while signing in');
+    } finally {
+      els.loginBtn.disabled = false;
+      els.loginBtn.textContent = 'Sign In';
+    }
+  });
+
+  els.logoutBtn.addEventListener('click', signOut);
+  els.searchInput.addEventListener('input', () => { state.search = els.searchInput.value.trim(); fetchConversations(); });
+  els.filterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      els.filterBtns.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.filter = btn.dataset.filter || 'all';
+      renderConversations();
+    });
+  });
+
+  els.toggleModeBtn.addEventListener('click', async () => {
+    if (!state.activeConversation) return;
+    const nextMode = state.activeConversation.mode === 'human' ? 'bot' : 'human';
+    els.toggleModeBtn.disabled = true;
+    try {
+      const res = await apiFetch(`/crm/conversations/${encodeURIComponent(state.activeConversation.id)}/mode`, {
+        method: 'PATCH',
+        body: JSON.stringify({ mode: nextMode, assignToSelf: nextMode === 'human' }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        state.activeConversation = { ...state.activeConversation, ...data.conversation };
+        renderChatHeader();
+        fetchConversations();
+      }
+    } finally { els.toggleModeBtn.disabled = false; }
+  });
+
+  els.replyInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); els.replyForm.requestSubmit(); }
+  });
+
+  els.replyForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.selectedId || state.isSending) return;
+    const text = els.replyInput.value.trim();
+    if (!text) return;
+    state.isSending = true;
+    els.sendBtn.disabled = true;
+    els.replyStatus.textContent = 'Sending via WhatsApp...';
+    try {
+      const res = await apiFetch(`/crm/conversations/${encodeURIComponent(state.selectedId)}/reply`, {
+        method: 'POST',
+        body: JSON.stringify({ body: text, pauseBot: els.pauseBotCheckbox.checked }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { els.replyStatus.textContent = data.error || 'Failed to send reply'; return; }
+      els.replyInput.value = '';
+      els.replyStatus.textContent = `Sent as ${data.sentBy?.staffName || 'Staff'}`;
+      await fetchMessages(state.selectedId, true);
+      await fetchConversations();
+    } catch {
+      els.replyStatus.textContent = 'Network error sending reply';
+    } finally {
+      state.isSending = false;
+      els.sendBtn.disabled = false;
+    }
+  });
+
+  async function init() {
+    const saved = loadSession();
+    if (!saved?.accessToken) { showLogin(); return; }
+    state.session = saved;
+    try {
+      const res = await apiFetch('/crm/me');
+      if (!res.ok) { signOut(); return; }
+      const data = await res.json();
+      saveSession({ ...state.session, staff: data.staff });
+      showApp();
+    } catch { signOut(); }
+  }
+
+  init();
+})();
