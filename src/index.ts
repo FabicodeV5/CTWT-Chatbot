@@ -1,3 +1,4 @@
+import path from 'path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -6,6 +7,7 @@ import { supabase } from './db/supabase.js';
 import { whatsappRouter } from './whatsapp/webhook.js';
 import { crmRouter } from './crm/routes.js';
 import { requireCrmOrStaffAuth } from './crm/auth.js';
+import { authRouter } from './crm/auth-routes.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -51,6 +53,8 @@ app.get('/health', async (_req, res) => {
 });
 
 app.use('/webhook/whatsapp', webhookLimiter, whatsappRouter);
+app.use('/auth', crmLimiter, authRouter);
+app.use('/dashboard', express.static(path.join(process.cwd(), 'public', 'dashboard')));
 app.use('/crm', crmLimiter, requireCrmOrStaffAuth, crmRouter);
 
 app.listen(env.PORT, () => {
