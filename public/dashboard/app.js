@@ -4,6 +4,8 @@
   const BASE_TITLE = 'CTWT Shared WhatsApp Inbox';
   const POLL_MS = 3000;
 
+  const audioBlobCache = new Map();
+
   const state = {
     session: null,
     conversations: [],
@@ -301,7 +303,50 @@
       meta.append(tag, time);
       const bubble = document.createElement('div');
       bubble.className = 'msg-bubble';
-      bubble.textContent = m.body || '';
+
+      const mediaId = m.tool_calls?.mediaType === 'audio' ? m.tool_calls?.mediaId : null;
+      if (mediaId) {
+        const audioWrap = document.createElement('div');
+        audioWrap.className = 'audio-msg-wrap';
+
+        if (audioBlobCache.has(mediaId)) {
+          const audioEl = document.createElement('audio');
+          audioEl.controls = true;
+          audioEl.className = 'wa-audio-player';
+          audioEl.src = audioBlobCache.get(mediaId);
+          audioWrap.appendChild(audioEl);
+        } else {
+          const loadBtn = document.createElement('button');
+          loadBtn.type = 'button';
+          loadBtn.className = 'btn-audio-load';
+          loadBtn.textContent = '▶ Reproducir nota de voz';
+          loadBtn.addEventListener('click', async () => {
+            loadBtn.disabled = true;
+            loadBtn.textContent = 'Cargando audio...';
+            try {
+              const res = await apiFetch(`/crm/media/${encodeURIComponent(mediaId)}`);
+              if (!res.ok) throw new Error('Audio no disponible');
+              const blob = await res.blob();
+              const blobUrl = URL.createObjectURL(blob);
+              audioBlobCache.set(mediaId, blobUrl);
+              const audioEl = document.createElement('audio');
+              audioEl.controls = true;
+              audioEl.autoplay = true;
+              audioEl.className = 'wa-audio-player';
+              audioEl.src = blobUrl;
+              audioWrap.textContent = '';
+              audioWrap.appendChild(audioEl);
+            } catch {
+              loadBtn.disabled = false;
+              loadBtn.textContent = 'Error al cargar audio (reintentar)';
+            }
+          });
+          audioWrap.appendChild(loadBtn);
+        }
+        bubble.appendChild(audioWrap);
+      } else {
+        bubble.textContent = m.body || '';
+      }
       row.append(meta, bubble);
       list.appendChild(row);
     }
