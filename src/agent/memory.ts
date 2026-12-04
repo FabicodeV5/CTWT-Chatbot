@@ -61,36 +61,52 @@ export async function saveMessage(params: {
 }) {
   const isUser = params.role === 'user';
   const sender =
-    params.role === 'user' ? 'customer' : params.role === 'assistant' ? 'bot' : 'staff';
+    params.role === 'user'
+      ? 'customer'
+      : params.role === 'assistant'
+        ? 'bot'
+        : 'staff';
 
-  const { data, error } = await supabase
-    .from('messages')
-    .insert({
-      conversation_id: params.conversationId,
-      wa_message_id: params.whatsappMessageId ?? null,
-      direction: isUser ? 'in' : 'out',
-      sender,
-      body: params.content,
-      tool_calls: params.metadata ?? null,
-      staff_user_id: params.staffUserId ?? null,
-      staff_name: params.staffName ?? null,
-      delivery_status: params.deliveryStatus ?? 'sent',
-    })
-    .select('*')
-    .single();
+  const { error } = await supabase.from('messages').insert({
+    conversation_id: params.conversationId,
+    wa_message_id: params.whatsappMessageId ?? null,
+    direction: isUser ? 'in' : 'out',
+    sender,
+    body: params.content,
+    tool_calls: params.metadata ?? null,
+    staff_user_id: sender === 'staff' ? params.staffUserId ?? null : null,
+    staff_name: sender === 'staff' ? params.staffName ?? null : null,
+    delivery_status: isUser ? 'received' : params.deliveryStatus ?? 'sent',
+  });
 
   if (error) {
     console.error('Failed to save message:', error.message);
-    return null;
   }
 
-  return data;
+  const { error: rpcError } = await supabase.rpc('bump_conversation_on_message', {
+    p_conversation_id: params.conversationId,
+    p_sender: sender,
+    p_preview: params.content,
+    p_staff_user_id: sender === 'staff' ? params.staffUserId ?? null : null,
+    p_staff_name: sender === 'staff' ? params.staffName ?? null : null,
+  });
+
+  if (rpcError) {
+    await supabase
+      .from('conversations')
+      .update({
+        last_message_at: new Date().toISOString(),
+        last_message_preview: params.content.slice(0, 240),
+        last_message_sender: sender,
+      })
+      .eq('id', params.conversationId);
+  }
 }
 
 export async function getRecentMessages(conversationId: string, limit = 12) {
   const { data, error } = await supabase
     .from('messages')
-    .select('sender, body, created_at')
+    .select('sender, body, staff_name')
     .eq('conversation_id', conversationId)
     .in('sender', ['customer', 'bot', 'staff'])
     .order('created_at', { ascending: false })
@@ -100,7 +116,8 @@ export async function getRecentMessages(conversationId: string, limit = 12) {
 
   return data.reverse().map((row: any) => ({
     role: (row.sender === 'customer' ? 'user' : 'assistant') as 'user' | 'assistant',
-    content: String(row.body ?? ''),
-    createdAt: row.created_at as string | undefined,
+    content: row.sender === 'staff' && row.staff_name
+      ? `[Advisor ${row.staff_name}]: ${row.body}`
+      : row.body,
   }));
 }
