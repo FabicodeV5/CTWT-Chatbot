@@ -1,5 +1,7 @@
 (() => {
   const STORAGE_KEY = 'ctwt_inbox_session_v1';
+  const ALERTS_KEY = 'ctwt_inbox_alerts_v1';
+  const BASE_TITLE = 'CTWT Shared WhatsApp Inbox';
   const POLL_MS = 3000;
 
   const state = {
@@ -12,6 +14,10 @@
     search: '',
     pollTimer: null,
     isSending: false,
+    alertsEnabled: localStorage.getItem(ALERTS_KEY) === 'true',
+    hasLoadedOnce: false,
+    knownTimestamps: new Map(),
+    audioCtx: null,
   };
 
   const els = {
@@ -23,6 +29,7 @@
     loginError: document.getElementById('login-error'),
     loginBtn: document.getElementById('login-btn'),
     syncStatus: document.getElementById('sync-status'),
+    alertsBtn: document.getElementById('alerts-btn'),
     staffBadge: document.getElementById('staff-badge'),
     logoutBtn: document.getElementById('logout-btn'),
     searchInput: document.getElementById('search-input'),
@@ -41,6 +48,69 @@
     replyInput: document.getElementById('reply-input'),
     sendBtn: document.getElementById('send-btn'),
   };
+
+  function ensureAudioContext() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!state.audioCtx) state.audioCtx = new AudioCtx();
+    if (state.audioCtx.state === 'suspended') {
+      state.audioCtx.resume().catch(() => {});
+    }
+    return state.audioCtx;
+  }
+
+  function playNotificationChime() {
+    const ctx = ensureAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [880, 1174.66];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+      gain.gain.setValueAtTime(0.0001, now + idx * 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.11 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.11);
+      osc.stop(now + idx * 0.11 + 0.18);
+    });
+  }
+
+  function showDesktopNotification(conv) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const title = conv.customer_name || conv.wa_user_id || 'New WhatsApp Message';
+    const body = conv.last_message_preview || 'New incoming message';
+    const notif = new Notification(title, {
+      body,
+      tag: `ctwt-${conv.id}`,
+      renotify: true,
+    });
+    notif.onclick = () => {
+      window.focus();
+      selectConversation(conv.id);
+      notif.close();
+    };
+  }
+
+  function updateAlertsButton() {
+    if (!els.alertsBtn) return;
+    const blocked = 'Notification' in window && Notification.permission === 'denied';
+    if (state.alertsEnabled) {
+      els.alertsBtn.textContent = blocked ? 'Sound: On (Popups Blocked)' : 'Alerts: On';
+      els.alertsBtn.classList.add('alerts-on');
+    } else {
+      els.alertsBtn.textContent = 'Alerts: Off';
+      els.alertsBtn.classList.remove('alerts-on');
+    }
+  }
+
+  function updateDocumentTitle() {
+    const totalUnread = state.conversations.reduce((sum, c) => sum + (Number(c.unread_count) || 0), 0);
+    document.title = totalUnread > 0 ? `(${totalUnread}) ${BASE_TITLE}` : BASE_TITLE;
+  }
 
   function saveSession(session) {
     state.session = session;
@@ -101,6 +171,7 @@
 
   function showLogin(errorMsg = '') {
     stopPolling();
+    document.title = BASE_TITLE;
     els.appView.classList.add('hidden');
     els.loginView.classList.remove('hidden');
     if (errorMsg) {
@@ -116,6 +187,7 @@
     els.appView.classList.remove('hidden');
     const s = state.session?.staff;
     els.staffBadge.textContent = s ? `${s.fullName} (${s.role})` : '';
+    updateAlertsButton();
     startPolling();
   }
 
@@ -125,6 +197,8 @@
     state.selectedId = null;
     state.activeConversation = null;
     state.messages = [];
+    state.hasLoadedOnce = false;
+    state.knownTimestamps.clear();
     showLogin();
   }
 
@@ -234,12 +308,38 @@
     if (scrollToBottom || wasNearBottom) list.scrollTop = list.scrollHeight;
   }
 
+  function notifyForNewCustomerMessages(conversations) {
+    const newlyArrived = [];
+    for (const c of conversations) {
+      const ts = c.last_message_at || c.created_at || '';
+      const prevTs = state.knownTimestamps.get(c.id);
+      if (state.hasLoadedOnce && c.last_message_sender === 'customer' && ts && ts !== prevTs) {
+        newlyArrived.push(c);
+      }
+      if (ts) state.knownTimestamps.set(c.id, ts);
+    }
+    state.hasLoadedOnce = true;
+
+    if (!state.alertsEnabled || newlyArrived.length === 0) return;
+
+    playNotificationChime();
+    for (const conv of newlyArrived) {
+      if (document.hidden || conv.id !== state.selectedId) {
+        showDesktopNotification(conv);
+      }
+    }
+  }
+
   async function fetchConversations() {
     const q = state.search ? `&q=${encodeURIComponent(state.search)}` : '';
     const res = await apiFetch(`/crm/conversations?limit=60${q}`);
     if (!res.ok) return;
     const data = await res.json();
     state.conversations = data.conversations || [];
+    if (!state.search) {
+      notifyForNewCustomerMessages(state.conversations);
+    }
+    updateDocumentTitle();
     renderConversations();
   }
 
@@ -265,10 +365,12 @@
   }
 
   async function pollOnce() {
-    if (!state.session || document.hidden) return;
+    if (!state.session) return;
     try {
       await fetchConversations();
-      if (state.selectedId) await fetchMessages(state.selectedId, false);
+      if (state.selectedId && !document.hidden) {
+        await fetchMessages(state.selectedId, false);
+      }
       els.syncStatus.textContent = `Synced ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
     } catch {
       els.syncStatus.textContent = 'Reconnecting...';
@@ -283,6 +385,25 @@
 
   function stopPolling() {
     if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+  }
+
+  if (els.alertsBtn) {
+    els.alertsBtn.addEventListener('click', async () => {
+      if (state.alertsEnabled) {
+        state.alertsEnabled = false;
+        localStorage.setItem(ALERTS_KEY, 'false');
+        updateAlertsButton();
+        return;
+      }
+      state.alertsEnabled = true;
+      localStorage.setItem(ALERTS_KEY, 'true');
+      ensureAudioContext();
+      if ('Notification' in window && Notification.permission === 'default') {
+        await Notification.requestPermission().catch(() => {});
+      }
+      playNotificationChime();
+      updateAlertsButton();
+    });
   }
 
   els.loginForm.addEventListener('submit', async (e) => {
