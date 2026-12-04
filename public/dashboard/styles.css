@@ -88,3 +88,5 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Ro
 .reply-input-row { display: flex; gap: 10px; align-items: flex-end; }
 #reply-input { flex: 1; resize: none; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font-family: inherit; font-size: 14px; }
 @media (max-width: 780px) { .sidebar { width: 260px; } .msg-row { max-width: 88%; } }
+
+.btn-ghost.alerts-on { border-color: #34d399; color: #86efac; background: rgba(16, 185, 129, 0.14); }
