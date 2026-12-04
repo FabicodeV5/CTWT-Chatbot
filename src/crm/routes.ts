@@ -333,3 +333,239 @@ crmRouter.patch('/conversations/:id/mode', async (req: CrmRequest, res: Response
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+// --- Admin Panel Routes ---
+
+function requireAdmin(req: CrmRequest, res: Response): boolean {
+  if (req.staff?.role === 'admin' || req.staff?.role === 'api_key') {
+    return true;
+  }
+  res.status(403).json({ error: 'Admin access required' });
+  return false;
+}
+
+const createStaffSchema = z.object({
+  email: z.string().email('Valid email is required'),
+  password: z.string().min(6, 'Password must be at least 6 characters'),
+  fullName: z.string().min(2, 'Full name is required').max(120),
+  role: z.enum(['admin', 'agent']).default('agent'),
+  branch: z.enum(['Mandela Ave', 'Giftland Mall', 'All']).default('All'),
+});
+
+const updateStaffSchema = z.object({
+  fullName: z.string().min(2).max(120).optional(),
+  role: z.enum(['admin', 'agent']).optional(),
+  branch: z.enum(['Mandela Ave', 'Giftland Mall', 'All']).optional(),
+  isActive: z.boolean().optional(),
+});
+
+crmRouter.get('/admin/staff', async (req: CrmRequest, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+  try {
+    const { data, error } = await supabase
+      .from('staff_users')
+      .select('id, email, full_name, role, branch, is_active, created_at')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      res.status(500).json({ error: 'Failed to load staff users' });
+      return;
+    }
+    res.json({ staff: data ?? [] });
+  } catch (err) {
+    console.error('❌ [GET /crm/admin/staff] Error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+crmRouter.post('/admin/staff', async (req: CrmRequest, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+  const parsed = createStaffSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: 'Invalid staff payload',
+      details: parsed.error.flatten().fieldErrors,
+    });
+    return;
+  }
+
+  try {
+    const { email, password, fullName, role, branch } = parsed.data;
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const { data: createdAuth, error: authError } = await supabase.auth.admin.createUser({
+      email: normalizedEmail,
+      password,
+      email_confirm: true,
+    });
+
+    if (authError || !createdAuth?.user?.id) {
+      res.status(400).json({
+        error: authError?.message || 'Could not create Supabase Auth user',
+      });
+      return;
+    }
+
+    const { data: staffRow, error: staffError } = await supabase
+      .from('staff_users')
+      .upsert(
+        {
+          id: createdAuth.user.id,
+          email: normalizedEmail,
+          full_name: fullName.trim(),
+          role,
+          branch,
+          is_active: true,
+        },
+        { onConflict: 'id' }
+      )
+      .select('id, email, full_name, role, branch, is_active, created_at')
+      .single();
+
+    if (staffError) {
+      res.status(500).json({ error: 'Auth user created, but failed to save staff_users row' });
+      return;
+    }
+
+    res.status(201).json({ created: true, staff: staffRow });
+  } catch (err) {
+    console.error('❌ [POST /crm/admin/staff] Error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+crmRouter.patch('/admin/staff/:id', async (req: CrmRequest, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+  const parsed = updateStaffSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid update payload' });
+    return;
+  }
+
+  const targetId = String(req.params.id || '').trim();
+  if (req.staff?.id === targetId && parsed.data.isActive === false) {
+    res.status(400).json({ error: 'You cannot deactivate your own admin account' });
+    return;
+  }
+
+  const updateFields: Record<string, unknown> = {};
+  if (parsed.data.fullName !== undefined) updateFields.full_name = parsed.data.fullName.trim();
+  if (parsed.data.role !== undefined) updateFields.role = parsed.data.role;
+  if (parsed.data.branch !== undefined) updateFields.branch = parsed.data.branch;
+  if (parsed.data.isActive !== undefined) updateFields.is_active = parsed.data.isActive;
+
+  try {
+    const { data, error } = await supabase
+      .from('staff_users')
+      .update(updateFields)
+      .eq('id', targetId)
+      .select('id, email, full_name, role, branch, is_active, created_at')
+      .maybeSingle();
+
+    if (error) {
+      res.status(500).json({ error: 'Failed to update staff member' });
+      return;
+    }
+    if (!data) {
+      res.status(404).json({ error: 'Staff member not found' });
+      return;
+    }
+
+    res.json({ updated: true, staff: data });
+  } catch (err) {
+    console.error('❌ [PATCH /crm/admin/staff/:id] Error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+crmRouter.get('/admin/sales-summary', async (req: CrmRequest, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+  try {
+    const { data: sales, error } = await supabase
+      .from('customer_sales')
+      .select('*')
+      .neq('status', 'cancelled')
+      .neq('status', 'refunded')
+      .order('sold_at', { ascending: false })
+      .limit(500);
+
+    if (error) {
+      res.status(500).json({ error: 'Failed to load sales summary' });
+      return;
+    }
+
+    const rows = sales ?? [];
+    const byAdvisorMap = new Map<
+      string,
+      {
+        advisorName: string;
+        soldByType: string;
+        salesCount: number;
+        totalUnits: number;
+        totalRevenue: number;
+        currency: string;
+      }
+    >();
+
+    let totalSalesCount = 0;
+    let totalUnits = 0;
+    let totalRevenue = 0;
+
+    for (const s of rows as any[]) {
+      const qty = Number(s.quantity) || 1;
+      const amount = Number(s.total_amount ?? (Number(s.unit_price) || 0) * qty) || 0;
+      const type = s.sold_by_type || 'human';
+      const name =
+        s.sold_by_name?.trim() || (type === 'bot' ? 'AI Bot' : 'Unassigned Advisor');
+      const currency = s.currency || 'GYD';
+      const key = `${type}::${name.toLowerCase()}`;
+
+      totalSalesCount += 1;
+      totalUnits += qty;
+      totalRevenue += amount;
+
+      const existing = byAdvisorMap.get(key) || {
+        advisorName: name,
+        soldByType: type,
+        salesCount: 0,
+        totalUnits: 0,
+        totalRevenue: 0,
+        currency,
+      };
+      existing.salesCount += 1;
+      existing.totalUnits += qty;
+      existing.totalRevenue += amount;
+      byAdvisorMap.set(key, existing);
+    }
+
+    const byAdvisor = Array.from(byAdvisorMap.values()).sort(
+      (a, b) => b.totalRevenue - a.totalRevenue || b.salesCount - a.salesCount
+    );
+
+    const recentSales = rows.slice(0, 25).map((s: any) => ({
+      id: s.id,
+      customerName: s.customer_name || s.wa_user_id || 'Customer',
+      productTitle: s.product_title || s.product_query || 'Item',
+      quantity: Number(s.quantity) || 1,
+      totalAmount: Number(s.total_amount ?? (Number(s.unit_price) || 0) * (Number(s.quantity) || 1)) || 0,
+      currency: s.currency || 'GYD',
+      advisorName: s.sold_by_name || (s.sold_by_type === 'bot' ? 'AI Bot' : 'Staff'),
+      soldByType: s.sold_by_type || 'human',
+      soldAt: s.sold_at || s.created_at,
+    }));
+
+    res.json({
+      totals: {
+        salesCount: totalSalesCount,
+        totalUnits,
+        totalRevenue,
+        currency: 'GYD',
+      },
+      byAdvisor,
+      recentSales,
+    });
+  } catch (err) {
+    console.error('❌ [GET /crm/admin/sales-summary] Error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
