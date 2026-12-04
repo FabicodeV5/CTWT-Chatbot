@@ -11,7 +11,13 @@ import { authRouter } from './crm/auth-routes.js';
 
 const app = express();
 app.set('trust proxy', 1);
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      "media-src": ["'self'", "blob:"],
+    },
+  },
+}));
 
 const webhookLimiter = rateLimit({
 windowMs: 60 * 1000,
