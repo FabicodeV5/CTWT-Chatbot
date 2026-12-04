@@ -114,11 +114,20 @@ whatsappRouter.post('/', verifyMetaSignature, async (req: Request, res: Response
         '';
     } else if (['image', 'audio', 'video', 'document', 'voice'].includes(message.type)) {
       const conversation = await getOrCreateConversation(from, profileName);
+      const isAudio = message.type === 'audio' || message.type === 'voice';
+      const audioMedia = (message as any).audio ?? (message as any).voice;
       await saveMessage({
         conversationId: conversation.id,
         role: 'user',
-        content: `[${message.type} attachment]`,
+        content: isAudio ? '[Nota de voz]' : `[${message.type} attachment]`,
         whatsappMessageId: waMessageId,
+        metadata: isAudio && audioMedia?.id
+          ? {
+              mediaType: 'audio',
+              mediaId: audioMedia.id,
+              mimeType: audioMedia.mime_type || 'audio/ogg',
+            }
+          : undefined,
       });
 
       if (conversation.mode === 'human') return;
