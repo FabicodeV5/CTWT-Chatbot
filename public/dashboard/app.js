@@ -5,6 +5,7 @@
   const POLL_MS = 3000;
 
   const audioBlobCache = new Map();
+  const imageBlobCache = new Map();
 
   const state = {
     session: null,
@@ -344,6 +345,54 @@
           audioWrap.appendChild(loadBtn);
         }
         bubble.appendChild(audioWrap);
+      } else if (m.tool_calls?.mediaType === 'image' && m.tool_calls?.mediaId) {
+        const imgMediaId = m.tool_calls.mediaId;
+        const imgWrap = document.createElement('div');
+        imgWrap.className = 'image-msg-wrap';
+
+        const renderImg = (blobUrl) => {
+          imgWrap.textContent = '';
+          const link = document.createElement('a');
+          link.href = blobUrl;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          const img = document.createElement('img');
+          img.src = blobUrl;
+          img.alt = m.tool_calls?.caption || 'Imagen de WhatsApp';
+          img.className = 'wa-image-preview';
+          link.appendChild(img);
+          imgWrap.appendChild(link);
+          if (m.tool_calls?.caption) {
+            const cap = document.createElement('div');
+            cap.className = 'wa-image-caption';
+            cap.textContent = m.tool_calls.caption;
+            imgWrap.appendChild(cap);
+          }
+        };
+
+        if (imageBlobCache.has(imgMediaId)) {
+          renderImg(imageBlobCache.get(imgMediaId));
+        } else {
+          const placeholder = document.createElement('div');
+          placeholder.className = 'wa-image-loading';
+          placeholder.textContent = 'Cargando imagen...';
+          imgWrap.appendChild(placeholder);
+
+          apiFetch(`/crm/media/${encodeURIComponent(imgMediaId)}`)
+            .then((res) => {
+              if (!res.ok) throw new Error('Imagen no disponible');
+              return res.blob();
+            })
+            .then((blob) => {
+              const blobUrl = URL.createObjectURL(blob);
+              imageBlobCache.set(imgMediaId, blobUrl);
+              renderImg(blobUrl);
+            })
+            .catch(() => {
+              placeholder.textContent = 'No se pudo cargar la imagen';
+            });
+        }
+        bubble.appendChild(imgWrap);
       } else {
         bubble.textContent = m.body || '';
       }
