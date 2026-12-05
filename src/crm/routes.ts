@@ -1016,6 +1016,18 @@ crmRouter.post(
       return;
     }
 
+    const headerSlice = docBuffer.subarray(0, Math.min(docBuffer.length, 1024)).toString('latin1');
+    if (!headerSlice.includes('%PDF-')) {
+      res.status(400).json({ error: 'Invalid PDF file header (%PDF- signature missing)' });
+      return;
+    }
+
+    const tailSlice = docBuffer.subarray(Math.max(0, docBuffer.length - 2048)).toString('latin1');
+    if (!tailSlice.includes('%%EOF')) {
+      res.status(400).json({ error: 'Incomplete or corrupted PDF file (%%EOF missing)' });
+      return;
+    }
+
     if (docBuffer.length > 20 * 1024 * 1024) {
       res.status(400).json({ error: 'PDF must be smaller than 20 MB' });
       return;
