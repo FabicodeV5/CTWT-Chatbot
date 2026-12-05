@@ -11,8 +11,8 @@
   <link rel="apple-touch-icon" href="/dashboard/logo.png" />
   <link rel="manifest" href="/dashboard/manifest.json" />
   <link rel="icon" type="image/png" href="/dashboard/logo.png" />
-  <link rel="stylesheet" href="/dashboard/styles.css?v=9" />
-  <script src="/dashboard/app.js?v=9" defer></script>
+  <link rel="stylesheet" href="/dashboard/styles.css?v=10" />
+  <script src="/dashboard/app.js?v=10" defer></script>
 </head>
 <body>
   <section id="login-view" class="login-view">
@@ -27,7 +27,10 @@
         <label for="email-input">Staff Email</label>
         <input id="email-input" type="email" required placeholder="you@ctwtech.com" />
         <label for="password-input">Password</label>
-        <input id="password-input" type="password" required placeholder="••••••••" />
+        <div class="pwd-wrap">
+          <input id="password-input" type="password" required placeholder="••••••••" />
+          <button type="button" class="pwd-toggle-btn" data-toggle-pwd="password-input">Show</button>
+        </div>
         <p id="login-error" class="error-text hidden"></p>
         <button id="login-btn" type="submit" class="btn-primary">Sign In</button>
       </form>
@@ -53,6 +56,7 @@
       <div class="topbar-right">
         <button id="alerts-btn" type="button" class="btn-ghost">Alerts: Off</button>
         <span id="staff-badge" class="staff-badge"></span>
+        <button id="change-pwd-btn" type="button" class="btn-ghost">Password</button>
         <button id="logout-btn" type="button" class="btn-ghost">Sign Out</button>
       </div>
     </header>
@@ -176,7 +180,10 @@
           <form id="add-staff-form" class="staff-form-grid">
             <input id="staff-fullname" type="text" required placeholder="Full Name (e.g. Sarah Ali)" />
             <input id="staff-email" type="email" required placeholder="Email (sarah@ctwtech.com)" />
-            <input id="staff-password" type="password" required minlength="6" placeholder="Temp Password (min 6 chars)" />
+            <div class="pwd-wrap">
+              <input id="staff-password" type="password" required minlength="6" placeholder="Temp Password (min 6 chars)" />
+              <button type="button" class="pwd-toggle-btn" data-toggle-pwd="staff-password">Show</button>
+            </div>
             <select id="staff-role">
               <option value="agent">Role: Agent</option>
               <option value="admin">Role: Admin</option>
@@ -254,6 +261,40 @@
         <div class="modal-actions">
           <button id="cancel-sale-btn" type="button" class="btn-secondary">Cancel</button>
           <button id="submit-sale-btn" type="submit" class="btn-primary">Save Sale</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Change Password Modal -->
+  <div id="password-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="pwd-modal-title">Change Password</h3>
+        <button id="close-pwd-modal" type="button" class="btn-xs">✕</button>
+      </div>
+      <p id="pwd-modal-subtitle" class="subtitle"></p>
+      <form id="change-pwd-form">
+        <div class="modal-grid">
+          <div class="field-full">
+            <label for="new-password-input">New Password</label>
+            <div class="pwd-wrap">
+              <input id="new-password-input" type="password" required minlength="6" placeholder="At least 6 characters" />
+              <button type="button" class="pwd-toggle-btn" data-toggle-pwd="new-password-input">Show</button>
+            </div>
+          </div>
+          <div class="field-full">
+            <label for="confirm-password-input">Confirm New Password</label>
+            <div class="pwd-wrap">
+              <input id="confirm-password-input" type="password" required minlength="6" placeholder="Repeat new password" />
+              <button type="button" class="pwd-toggle-btn" data-toggle-pwd="confirm-password-input">Show</button>
+            </div>
+          </div>
+        </div>
+        <p id="pwd-form-status" class="form-status"></p>
+        <div class="modal-actions">
+          <button id="cancel-pwd-btn" type="button" class="btn-secondary">Cancel</button>
+          <button id="submit-pwd-btn" type="submit" class="btn-primary">Update Password</button>
         </div>
       </form>
     </div>
