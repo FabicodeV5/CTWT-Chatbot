@@ -1865,5 +1865,724 @@
     return _prevSelectConvForDoc(conversationId);
   };
 
+
+  // --- Native CTWT Official Quotation PDF Generator & Modal ---
+  let cachedLogoJpeg = null; // { bytes: Uint8Array, width: number, height: number }
+
+  async function loadCtwtLogoForPdf() {
+    if (cachedLogoJpeg) return cachedLogoJpeg;
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = '/dashboard/logo.png';
+      });
+      const w = img.naturalWidth || img.width || 300;
+      const h = img.naturalHeight || img.height || 100;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+
+      const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.94));
+      if (!blob) return null;
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      cachedLogoJpeg = { bytes, width: w, height: h };
+      return cachedLogoJpeg;
+    } catch {
+      return null;
+    }
+  }
+
+  function pdfEscapeWinAnsi(text) {
+    const str = String(text ?? '');
+    let out = '';
+    for (let i = 0; i < str.length; i++) {
+      const code = str.charCodeAt(i);
+      let ch = str[i];
+      if (code === 0x2022) ch = '-';
+      else if (code === 0x2013 || code === 0x2014) ch = '-';
+      else if (code === 0x2018 || code === 0x2019) ch = "'";
+      else if (code === 0x201c || code === 0x201d) ch = '"';
+      else if (code > 255 || code < 32) ch = ' ';
+
+      if (ch === '\\' || ch === '(' || ch === ')') {
+        out += '\\' + ch;
+      } else {
+        out += ch;
+      }
+    }
+    return out;
+  }
+
+  function wrapPdfText(text, maxChars) {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return [''];
+    const lines = [];
+    let current = words[0];
+    for (let i = 1; i < words.length; i++) {
+      if ((current + ' ' + words[i]).length <= maxChars) {
+        current += ' ' + words[i];
+      } else {
+        lines.push(current);
+        current = words[i];
+      }
+    }
+    lines.push(current);
+    return lines;
+  }
+
+  function formatQuoteCurrency(amount, currency) {
+    const num = Number(amount || 0);
+    return `${currency} ${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  async function buildCtwtQuotePdfBlob(q) {
+    const logo = await loadCtwtLogoForPdf();
+    const W = 612;
+    const H = 792;
+    const pages = [];
+    let ops = [];
+
+    const yPt = (top) => (H - top).toFixed(2);
+    const fillRgb = (r, g, b) => ops.push(`${(r / 255).toFixed(3)} ${(g / 255).toFixed(3)} ${(b / 255).toFixed(3)} rg`);
+    const strokeRgb = (r, g, b) => ops.push(`${(r / 255).toFixed(3)} ${(g / 255).toFixed(3)} ${(b / 255).toFixed(3)} RG`);
+    const rectFill = (x, top, w, h) => ops.push(`${x.toFixed(2)} ${(H - top - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`);
+    const rectStroke = (x, top, w, h, lw = 0.75) => {
+      ops.push(`${lw} w ${x.toFixed(2)} ${(H - top - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S`);
+    };
+    const drawLine = (x1, top1, x2, top2, lw = 0.6) => {
+      ops.push(`${lw} w ${x1.toFixed(2)} ${yPt(top1)} m ${x2.toFixed(2)} ${yPt(top2)} l S`);
+    };
+    const drawText = (txt, x, top, size = 10, bold = false) => {
+      const font = bold ? '/F2' : '/F1';
+      ops.push(`BT ${font} ${size} Tf ${x.toFixed(2)} ${yPt(top)} Td (${pdfEscapeWinAnsi(txt)}) Tj ET`);
+    };
+    const drawTextRight = (txt, rightX, top, size = 10, bold = false) => {
+      const s = String(txt ?? '');
+      const approxWidth = s.length * size * (bold ? 0.54 : 0.50);
+      drawText(s, Math.max(36, rightX - approxWidth), top, size, bold);
+    };
+
+    const drawPageHeader = (isContinuation) => {
+      // Franja superior corporativa #1e40af
+      fillRgb(30, 64, 175);
+      rectFill(0, 0, W, 10);
+
+      let leftTop = 30;
+      if (logo && !isContinuation) {
+        const maxH = 44;
+        const maxW = 155;
+        let drawW = (logo.width / logo.height) * maxH;
+        let drawH = maxH;
+        if (drawW > maxW) {
+          drawW = maxW;
+          drawH = (logo.height / logo.width) * maxW;
+        }
+        ops.push(`q ${drawW.toFixed(2)} 0 0 ${drawH.toFixed(2)} 40 ${(H - 24 - drawH).toFixed(2)} cm /Im1 Do Q`);
+        leftTop = 28 + drawH + 10;
+      }
+
+      fillRgb(30, 64, 175);
+      drawText('C.T. WILLIAMS TECHNOLOGIES INC.', 40, leftTop, 11, true);
+      fillRgb(100, 116, 139);
+      drawText('Shaping The Future Today', 40, leftTop + 13, 8.5, true);
+      fillRgb(71, 85, 105);
+      drawText(q.branch || 'Lot 4 Mandela Ave, Georgetown, Guyana', 40, leftTop + 26, 8.5, false);
+      drawText('Tel: +592 227-4247 / 227-4111  |  www.ctwtech.com', 40, leftTop + 38, 8.5, false);
+
+      // Bloque derecho QUOTATION
+      fillRgb(30, 64, 175);
+      drawTextRight('QUOTATION', 572, 38, 20, true);
+      fillRgb(51, 51, 51);
+      drawTextRight(`Quote #: ${q.quoteNumber}`, 572, 58, 10, true);
+      fillRgb(71, 85, 105);
+      drawTextRight(`Date: ${q.issueDate}`, 572, 73, 9, false);
+      drawTextRight(`Valid Until: ${q.validUntil}`, 572, 86, 9, false);
+      drawTextRight(`Currency: ${q.currency}`, 572, 99, 9, true);
+
+      return Math.max(leftTop + 52, 116);
+    };
+
+    const drawTableHeader = (topY) => {
+      fillRgb(54, 59, 62); // #363b3e
+      rectFill(40, topY, 532, 22);
+      fillRgb(255, 255, 255);
+      drawText('#', 48, topY + 14.5, 9, true);
+      drawText('DESCRIPTION / PRODUCT', 72, topY + 14.5, 9, true);
+      drawTextRight('QTY', 368, topY + 14.5, 9, true);
+      drawTextRight('UNIT PRICE', 465, topY + 14.5, 9, true);
+      drawTextRight('LINE TOTAL', 564, topY + 14.5, 9, true);
+      return topY + 22;
+    };
+
+    const drawFooter = (pageNum, totalPagesCount) => {
+      strokeRgb(203, 213, 225);
+      drawLine(40, 742, 572, 742, 0.6);
+      fillRgb(100, 116, 139);
+      drawText('Thank you for choosing C.T. Williams Technologies Inc. - Shaping The Future Today', 40, 756, 8, false);
+      if (totalPagesCount > 1) {
+        drawTextRight(`Page ${pageNum} of ${totalPagesCount}`, 572, 756, 8, false);
+      }
+    };
+
+    let curY = drawPageHeader(false);
+
+    // Cajas PREPARED FOR / PREPARED BY
+    fillRgb(248, 250, 252);
+    rectFill(40, curY, 258, 68);
+    rectFill(314, curY, 258, 68);
+    strokeRgb(203, 213, 225);
+    rectStroke(40, curY, 258, 68, 0.6);
+    rectStroke(314, curY, 258, 68, 0.6);
+
+    fillRgb(30, 64, 175);
+    drawText('PREPARED FOR', 50, curY + 15, 8.5, true);
+    drawText('PREPARED BY', 324, curY + 15, 8.5, true);
+
+    fillRgb(30, 41, 59);
+    drawText((q.customerName || 'Valued Customer').slice(0, 42), 50, curY + 30, 10, true);
+    fillRgb(71, 85, 105);
+    drawText(`WhatsApp: ${q.customerPhone || '-'}`, 50, curY + 44, 8.8, false);
+    if (q.customerCompany) {
+      drawText(q.customerCompany.slice(0, 46), 50, curY + 57, 8.5, false);
+    }
+
+    fillRgb(30, 41, 59);
+    drawText((q.advisorName || 'CTWT Sales Advisor').slice(0, 42), 324, curY + 30, 10, true);
+    fillRgb(71, 85, 105);
+    if (q.advisorEmail) {
+      drawText(q.advisorEmail.slice(0, 46), 324, curY + 44, 8.8, false);
+    }
+    drawText('C.T. Williams Technologies Inc.', 324, curY + 57, 8.5, false);
+
+    curY += 82;
+    curY = drawTableHeader(curY);
+
+    // Filas de productos
+    q.items.forEach((item, idx) => {
+      const descLines = wrapPdfText(item.description, 46).slice(0, 3);
+      const rowH = Math.max(24, 10 + descLines.length * 12);
+
+      if (curY + rowH > 620) {
+        pages.push(ops);
+        ops = [];
+        curY = drawPageHeader(true) + 8;
+        curY = drawTableHeader(curY);
+      }
+
+      if (idx % 2 === 1) {
+        fillRgb(248, 250, 252);
+        rectFill(40, curY, 532, rowH);
+      }
+      strokeRgb(226, 232, 240);
+      drawLine(40, curY + rowH, 572, curY + rowH, 0.5);
+
+      fillRgb(51, 51, 51);
+      drawText(String(idx + 1), 48, curY + 15, 9, false);
+      descLines.forEach((line, lIdx) => {
+        drawText(line, 72, curY + 15 + lIdx * 11.5, 9, lIdx === 0);
+      });
+
+      drawTextRight(String(item.qty), 368, curY + 15, 9, false);
+      drawTextRight(formatQuoteCurrency(item.unitPrice, q.currency), 465, curY + 15, 9, false);
+      drawTextRight(formatQuoteCurrency(item.lineTotal, q.currency), 564, curY + 15, 9, true);
+
+      curY += rowH;
+    });
+
+    if (curY + 130 > 730) {
+      pages.push(ops);
+      ops = [];
+      curY = drawPageHeader(true) + 12;
+    }
+
+    curY += 14;
+    const summaryStartTop = curY;
+
+    // Notas a la izquierda
+    if (q.notes) {
+      fillRgb(54, 59, 62);
+      drawText('TERMS & NOTES', 40, summaryStartTop + 10, 8.5, true);
+      fillRgb(71, 85, 105);
+      const noteLines = wrapPdfText(q.notes, 54).slice(0, 5);
+      noteLines.forEach((nl, i) => {
+        drawText(nl, 40, summaryStartTop + 24 + i * 12, 8.5, false);
+      });
+    }
+
+    // Totales a la derecha
+    let totY = summaryStartTop;
+    fillRgb(71, 85, 105);
+    drawText('Subtotal:', 375, totY + 12, 9.5, false);
+    fillRgb(30, 41, 59);
+    drawTextRight(formatQuoteCurrency(q.subtotal, q.currency), 564, totY + 12, 9.5, true);
+    totY += 18;
+
+    if (q.discount > 0) {
+      fillRgb(185, 28, 28);
+      drawText('Discount:', 375, totY + 12, 9.5, false);
+      drawTextRight('- ' + formatQuoteCurrency(q.discount, q.currency), 564, totY + 12, 9.5, true);
+      totY += 18;
+    }
+
+    if (q.includeVat) {
+      fillRgb(71, 85, 105);
+      drawText('VAT (14%):', 375, totY + 12, 9.5, false);
+      fillRgb(30, 41, 59);
+      drawTextRight(formatQuoteCurrency(q.vatAmount, q.currency), 564, totY + 12, 9.5, true);
+      totY += 20;
+    } else {
+      totY += 4;
+    }
+
+    fillRgb(30, 64, 175);
+    rectFill(368, totY, 204, 26);
+    fillRgb(255, 255, 255);
+    drawText('TOTAL:', 378, totY + 17, 10.5, true);
+    drawTextRight(formatQuoteCurrency(q.grandTotal, q.currency), 564, totY + 17, 11, true);
+
+    pages.push(ops);
+
+    // Agregar pie de página a cada hoja
+    const totalPages = pages.length;
+    pages.forEach((pageOps, idx) => {
+      ops = pageOps;
+      drawFooter(idx + 1, totalPages);
+    });
+
+    // Ensamblado binario PDF 1.4 con tabla xref exacta en bytes
+    const chunks = [];
+    let byteLen = 0;
+    const offsets = {};
+
+    const strToLatin1Bytes = (s) => {
+      const arr = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) arr[i] = s.charCodeAt(i) & 0xff;
+      return arr;
+    };
+    const pushStr = (s) => {
+      const b = strToLatin1Bytes(s);
+      chunks.push(b);
+      byteLen += b.length;
+    };
+    const pushBytes = (b) => {
+      chunks.push(b);
+      byteLen += b.length;
+    };
+
+    pushStr('%PDF-1.4
+%âãÏÓ
+');
+
+    let nextId = 1;
+    const catalogId = nextId++;
+    const pagesRootId = nextId++;
+    const fontRegularId = nextId++;
+    const fontBoldId = nextId++;
+    const logoObjId = logo ? nextId++ : null;
+
+    const pageEntries = pages.map((pOps) => ({
+      pageId: nextId++,
+      contentId: nextId++,
+      streamText: pOps.join('
+'),
+    }));
+
+    const startObj = (id) => {
+      offsets[id] = byteLen;
+      pushStr(`${id} 0 obj
+`);
+    };
+    const endObj = () => pushStr('
+endobj
+');
+
+    startObj(catalogId);
+    pushStr(`<< /Type /Catalog /Pages ${pagesRootId} 0 R >>`);
+    endObj();
+
+    startObj(pagesRootId);
+    const kidsRef = pageEntries.map((p) => `${p.pageId} 0 R`).join(' ');
+    pushStr(`<< /Type /Pages /Kids [ ${kidsRef} ] /Count ${pageEntries.length} >>`);
+    endObj();
+
+    startObj(fontRegularId);
+    pushStr('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+    endObj();
+
+    startObj(fontBoldId);
+    pushStr('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    endObj();
+
+    if (logo && logoObjId) {
+      startObj(logoObjId);
+      pushStr(
+        `<< /Type /XObject /Subtype /Image /Width ${logo.width} /Height ${logo.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${logo.bytes.length} >>
+stream
+`
+      );
+      pushBytes(logo.bytes);
+      pushStr('
+endstream');
+      endObj();
+    }
+
+    const xObjDict = logoObjId ? ` /XObject << /Im1 ${logoObjId} 0 R >>` : '';
+    for (const p of pageEntries) {
+      const contentBytes = strToLatin1Bytes(p.streamText);
+
+      startObj(p.contentId);
+      pushStr(`<< /Length ${contentBytes.length} >>
+stream
+`);
+      pushBytes(contentBytes);
+      pushStr('
+endstream');
+      endObj();
+
+      startObj(p.pageId);
+      pushStr(
+        `<< /Type /Page /Parent ${pagesRootId} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${fontRegularId} 0 R /F2 ${fontBoldId} 0 R >>${xObjDict} >> /Contents ${p.contentId} 0 R >>`
+      );
+      endObj();
+    }
+
+    const maxObjId = nextId - 1;
+    const xrefStart = byteLen;
+    pushStr(`xref
+0 ${maxObjId + 1}
+0000000000 65535 f 
+`);
+    for (let id = 1; id <= maxObjId; id++) {
+      pushStr(`${String(offsets[id] || 0).padStart(10, '0')} 00000 n 
+`);
+    }
+    pushStr(
+      `trailer
+<< /Size ${maxObjId + 1} /Root ${catalogId} 0 R >>
+startxref
+${xrefStart}
+%%EOF`
+    );
+
+    return new Blob(chunks, { type: 'application/pdf' });
+  }
+
+  // --- Quote Modal UI & Delivery Logic ---
+  const quoteEls = {
+    openBtn: document.getElementById('open-quote-btn'),
+    modal: document.getElementById('quote-modal'),
+    closeBtn: document.getElementById('close-quote-modal'),
+    cancelBtn: document.getElementById('cancel-quote-btn'),
+    advisorLabel: document.getElementById('quote-advisor-label'),
+    form: document.getElementById('quote-form'),
+    customerName: document.getElementById('quote-customer-name'),
+    customerCompany: document.getElementById('quote-customer-company'),
+    quoteNumber: document.getElementById('quote-number'),
+    validDays: document.getElementById('quote-valid-days'),
+    currency: document.getElementById('quote-currency'),
+    branch: document.getElementById('quote-branch'),
+    itemsList: document.getElementById('quote-items-list'),
+    addItemBtn: document.getElementById('add-quote-item-btn'),
+    vatCheckbox: document.getElementById('quote-vat-checkbox'),
+    discountInput: document.getElementById('quote-discount'),
+    subtotalText: document.getElementById('quote-subtotal-text'),
+    totalPreview: document.getElementById('quote-total-preview'),
+    notes: document.getElementById('quote-notes'),
+    status: document.getElementById('quote-form-status'),
+    previewBtn: document.getElementById('preview-quote-btn'),
+    attachBtn: document.getElementById('attach-quote-btn'),
+    sendBtn: document.getElementById('send-quote-btn'),
+  };
+
+  function generateNextQuoteNumber() {
+    const now = new Date();
+    const yy = String(now.getFullYear()).slice(-2);
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const rnd = String(Math.floor(100 + Math.random() * 900));
+    return `QT-${yy}${mm}${dd}-${rnd}`;
+  }
+
+  function addQuoteItemRow(initial = { description: '', qty: 1, unitPrice: '' }) {
+    if (!quoteEls.itemsList) return;
+    const row = document.createElement('div');
+    row.className = 'quote-item-row';
+
+    const descInput = document.createElement('input');
+    descInput.type = 'text';
+    descInput.required = true;
+    descInput.className = 'q-desc';
+    descInput.placeholder = 'Product / Service (e.g. Hikvision 8CH IP Kit)';
+    descInput.value = initial.description || '';
+
+    const qtyInput = document.createElement('input');
+    qtyInput.type = 'number';
+    qtyInput.min = '1';
+    qtyInput.step = '1';
+    qtyInput.required = true;
+    qtyInput.className = 'q-qty';
+    qtyInput.value = String(initial.qty || 1);
+
+    const priceInput = document.createElement('input');
+    priceInput.type = 'number';
+    priceInput.min = '0';
+    priceInput.step = '0.01';
+    priceInput.required = true;
+    priceInput.className = 'q-price';
+    priceInput.placeholder = 'Unit Price';
+    priceInput.value = initial.unitPrice !== '' ? String(initial.unitPrice) : '';
+
+    const lineTotalEl = document.createElement('div');
+    lineTotalEl.className = 'quote-item-total';
+    lineTotalEl.textContent = '0.00';
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'btn-danger-xs';
+    removeBtn.textContent = '✕';
+    removeBtn.title = 'Remove item';
+    removeBtn.addEventListener('click', () => {
+      if (quoteEls.itemsList.children.length <= 1) return;
+      row.remove();
+      recalcQuoteTotals();
+    });
+
+    [descInput, qtyInput, priceInput].forEach((inp) =>
+      inp.addEventListener('input', recalcQuoteTotals)
+    );
+
+    row.append(descInput, qtyInput, priceInput, lineTotalEl, removeBtn);
+    quoteEls.itemsList.appendChild(row);
+    recalcQuoteTotals();
+    return descInput;
+  }
+
+  function collectQuoteData() {
+    const currency = quoteEls.currency?.value || 'GYD';
+    const rows = Array.from(quoteEls.itemsList?.querySelectorAll('.quote-item-row') || []);
+    let subtotal = 0;
+
+    const items = rows.map((row) => {
+      const description = row.querySelector('.q-desc')?.value.trim() || '';
+      const qty = Math.max(1, Number(row.querySelector('.q-qty')?.value) || 1);
+      const unitPrice = Math.max(0, Number(row.querySelector('.q-price')?.value) || 0);
+      const lineTotal = qty * unitPrice;
+      subtotal += lineTotal;
+
+      const totalEl = row.querySelector('.quote-item-total');
+      if (totalEl) totalEl.textContent = formatQuoteCurrency(lineTotal, currency);
+
+      return { description, qty, unitPrice, lineTotal };
+    });
+
+    const discount = Math.min(subtotal, Math.max(0, Number(quoteEls.discountInput?.value) || 0));
+    const taxable = Math.max(0, subtotal - discount);
+    const includeVat = Boolean(quoteEls.vatCheckbox?.checked);
+    const vatAmount = includeVat ? taxable * 0.14 : 0;
+    const grandTotal = taxable + vatAmount;
+
+    const now = new Date();
+    const validDays = Number(quoteEls.validDays?.value) || 7;
+    const validDate = new Date(now.getTime() + validDays * 86400000);
+    const fmtDate = (d) =>
+      d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: '2-digit' });
+
+    const staff = state.session?.staff;
+    const conv = state.activeConversation;
+
+    return {
+      quoteNumber: (quoteEls.quoteNumber?.value.trim() || generateNextQuoteNumber()),
+      issueDate: fmtDate(now),
+      validUntil: fmtDate(validDate),
+      currency,
+      branch: quoteEls.branch?.value || 'Lot 4 Mandela Ave, Georgetown',
+      customerName: quoteEls.customerName?.value.trim() || conv?.customer_name || 'Valued Customer',
+      customerPhone: conv?.wa_user_id || '',
+      customerCompany: quoteEls.customerCompany?.value.trim() || '',
+      advisorName: staff?.fullName || 'CTWT Sales Advisor',
+      advisorEmail: staff?.email || '',
+      items: items.filter((i) => i.description),
+      subtotal,
+      discount,
+      includeVat,
+      vatAmount,
+      grandTotal,
+      notes: quoteEls.notes?.value.trim() || '',
+    };
+  }
+
+  function recalcQuoteTotals() {
+    const q = collectQuoteData();
+    if (quoteEls.subtotalText) {
+      const parts = [`Subtotal: ${formatQuoteCurrency(q.subtotal, q.currency)}`];
+      if (q.discount > 0) parts.push(`Discount: -${formatQuoteCurrency(q.discount, q.currency)}`);
+      if (q.includeVat) parts.push(`VAT (14%): ${formatQuoteCurrency(q.vatAmount, q.currency)}`);
+      quoteEls.subtotalText.textContent = parts.join('  •  ');
+    }
+    if (quoteEls.totalPreview) {
+      quoteEls.totalPreview.textContent = `Total: ${formatQuoteCurrency(q.grandTotal, q.currency)}`;
+    }
+  }
+
+  function openQuoteModal() {
+    const c = state.activeConversation;
+    if (!c || !quoteEls.modal) return;
+
+    if (quoteEls.customerName) quoteEls.customerName.value = c.customer_name || '';
+    if (quoteEls.customerCompany) quoteEls.customerCompany.value = '';
+    if (quoteEls.quoteNumber) quoteEls.quoteNumber.value = generateNextQuoteNumber();
+    if (quoteEls.discountInput) quoteEls.discountInput.value = '0';
+    if (quoteEls.vatCheckbox) quoteEls.vatCheckbox.checked = false;
+
+    const staffBranch = state.session?.staff?.branch || '';
+    if (quoteEls.branch) {
+      quoteEls.branch.value = staffBranch.includes('Giftland')
+        ? 'Giftland Mall, Georgetown'
+        : 'Lot 4 Mandela Ave, Georgetown';
+    }
+
+    if (quoteEls.advisorLabel) {
+      const adv = state.session?.staff?.fullName || 'Advisor';
+      quoteEls.advisorLabel.textContent = `WhatsApp: ${c.wa_user_id}  •  Prepared by: ${adv}`;
+    }
+
+    if (quoteEls.status) {
+      quoteEls.status.textContent = '';
+      quoteEls.status.classList.remove('error');
+    }
+
+    if (quoteEls.itemsList) {
+      quoteEls.itemsList.textContent = '';
+    }
+    const firstInput = addQuoteItemRow();
+    quoteEls.modal.classList.remove('hidden');
+    firstInput?.focus();
+    loadCtwtLogoForPdf();
+  }
+
+  function closeQuoteModal() {
+    quoteEls.modal?.classList.add('hidden');
+  }
+
+  quoteEls.openBtn?.addEventListener('click', openQuoteModal);
+  quoteEls.closeBtn?.addEventListener('click', closeQuoteModal);
+  quoteEls.cancelBtn?.addEventListener('click', closeQuoteModal);
+  quoteEls.modal?.addEventListener('click', (e) => {
+    if (e.target === quoteEls.modal) closeQuoteModal();
+  });
+  quoteEls.addItemBtn?.addEventListener('click', () => {
+    const inp = addQuoteItemRow();
+    inp?.focus();
+  });
+  quoteEls.currency?.addEventListener('change', recalcQuoteTotals);
+  quoteEls.vatCheckbox?.addEventListener('change', recalcQuoteTotals);
+  quoteEls.discountInput?.addEventListener('input', recalcQuoteTotals);
+
+  async function createQuoteFileObject() {
+    const q = collectQuoteData();
+    if (!q.items.length) {
+      if (quoteEls.status) {
+        quoteEls.status.classList.add('error');
+        quoteEls.status.textContent = 'Please add at least one product or service description.';
+      }
+      return null;
+    }
+    const blob = await buildCtwtQuotePdfBlob(q);
+    const safeNum = q.quoteNumber.replace(/[^a-zA-Z0-9_-]+/g, '-');
+    const filename = `CTWT-Quote-${safeNum}.pdf`;
+    const file = new File([blob], filename, { type: 'application/pdf' });
+    return { q, blob, file, filename };
+  }
+
+  quoteEls.previewBtn?.addEventListener('click', async () => {
+    if (!quoteEls.form?.reportValidity()) return;
+    const built = await createQuoteFileObject();
+    if (!built) return;
+    const url = URL.createObjectURL(built.blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  });
+
+  quoteEls.attachBtn?.addEventListener('click', async () => {
+    if (!quoteEls.form?.reportValidity()) return;
+    const built = await createQuoteFileObject();
+    if (!built) return;
+    selectPdfFile(built.file);
+    if (els.replyInput && !els.replyInput.value.trim()) {
+      els.replyInput.value = `Quotation ${built.q.quoteNumber} — Total: ${formatQuoteCurrency(built.q.grandTotal, built.q.currency)}`;
+    }
+    closeQuoteModal();
+  });
+
+  quoteEls.form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.selectedId || state.isSending) return;
+    const built = await createQuoteFileObject();
+    if (!built) return;
+
+    if (quoteEls.sendBtn) quoteEls.sendBtn.disabled = true;
+    if (quoteEls.status) {
+      quoteEls.status.classList.remove('error');
+      quoteEls.status.textContent = 'Generating & sending quotation PDF to WhatsApp...';
+    }
+
+    const caption = `Official Quotation ${built.q.quoteNumber} from C.T. Williams Technologies Inc. — Total: ${formatQuoteCurrency(built.q.grandTotal, built.q.currency)} (Valid until ${built.q.validUntil})`;
+    const pauseBot = els.pauseBotCheckbox?.checked ? 'true' : 'false';
+
+    try {
+      state.isSending = true;
+      const sendAttempt = async (bearer) =>
+        fetch(`/crm/conversations/${encodeURIComponent(state.selectedId)}/document?pauseBot=${pauseBot}`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${bearer}`,
+            'Content-Type': 'application/pdf',
+            'X-Document-Filename': encodeURIComponent(built.filename),
+            'X-Document-Caption': encodeURIComponent(caption),
+          },
+          body: built.file,
+        });
+
+      let res = await sendAttempt(state.session?.accessToken || '');
+      if (res.status === 401 && typeof refreshAccessToken === 'function') {
+        const refreshed = await refreshAccessToken();
+        if (refreshed) {
+          res = await sendAttempt(state.session?.accessToken || '');
+        }
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (quoteEls.status) {
+          quoteEls.status.classList.add('error');
+          quoteEls.status.textContent = data.error || 'Failed to send quotation PDF';
+        }
+        return;
+      }
+
+      if (data.mediaId) {
+        docBlobCache.set(data.mediaId, URL.createObjectURL(built.blob));
+      }
+
+      closeQuoteModal();
+      els.replyStatus.textContent = `Quotation ${built.q.quoteNumber} sent to WhatsApp`;
+      await fetchMessages(state.selectedId, true);
+      await fetchConversations();
+    } catch {
+      if (quoteEls.status) {
+        quoteEls.status.classList.add('error');
+        quoteEls.status.textContent = 'Network error sending quotation PDF';
+      }
+    } finally {
+      state.isSending = false;
+      if (quoteEls.sendBtn) quoteEls.sendBtn.disabled = false;
+    }
+  });
+
   init();
 })();
