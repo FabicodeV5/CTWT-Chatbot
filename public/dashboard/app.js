@@ -2708,3 +2708,73 @@
   }
   setInterval(bindSalesControls, 1500);
 })();
+
+
+// --- Direct Sales by Advisor Range + CSV Hook ---
+(function () {
+  var origRenderSalesSummary = typeof renderSalesSummary === "function" ? renderSalesSummary : null;
+  var origLoadAdminData = typeof loadAdminData === "function" ? loadAdminData : null;
+
+  function getStartTs(range) {
+    var now = new Date();
+    if (range === "all") return null;
+    if (range === "today") return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (range === "week") {
+      var d = now.getDay();
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (d === 0 ? 6 : d - 1)).getTime();
+    }
+    if (range === "month") return new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    return null;
+  }
+
+  function filterByRange(list, range) {
+    var startTs = getStartTs(range);
+    if (!Array.isArray(list) || !startTs) return Array.isArray(list) ? list : [];
+    return list.filter(function (item) {
+      var raw = item && (item.created_at || item.createdAt || item.date || item.soldAt || item.sold_at);
+      if (!raw) return true;
+      var ts = typeof raw === "number" ? raw : Date.parse(raw);
+      return Number.isNaN(ts) ? true : ts >= startTs;
+    });
+  }
+
+  if (origRenderSalesSummary) {
+    renderSalesSummary = function (data) {
+      var range = window.__salesByAdvisorRange || "today";
+      var advisors = filterByRange((data && data.byAdvisor) || [], range);
+      var recent = filterByRange((data && data.recentSales) || [], range);
+      window.__lastSalesByAdvisorRows = advisors.map(function (a) {
+        return {
+          advisor: a.advisorName || "",
+          channel: a.soldByType || "",
+          orders: a.salesCount || 0,
+          units: a.totalUnits || 0,
+          revenue: a.totalRevenue || 0,
+          currency: a.currency || "GYD",
+          range: range,
+        };
+      });
+      return origRenderSalesSummary({
+        totals: data && data.totals ? data.totals : {},
+        byAdvisor: advisors,
+        recentSales: recent,
+      });
+    };
+  }
+
+  if (origLoadAdminData) {
+    loadAdminData = async function () {
+      var range = window.__salesByAdvisorRange || "today";
+      var res = await apiFetch("/crm/admin/sales-summary?range=" + encodeURIComponent(range));
+      if (res && res.ok) {
+        var json = await res.json().catch(function () { return null; });
+        if (json) renderSalesSummary(json);
+      }
+      return origLoadAdminData();
+    };
+  }
+
+  document.addEventListener("sales:range-change", function () {
+    if (typeof loadAdminData === "function") loadAdminData();
+  });
+})();
