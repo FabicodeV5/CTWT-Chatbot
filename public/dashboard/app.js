@@ -2637,41 +2637,80 @@
     return str;
   }
 
+  function formatDateRangeLabel(rangeKey) {
+    var now = new Date();
+    var fmt = function (d) {
+      return d.toISOString().slice(0, 10);
+    };
+    var todayStr = fmt(now);
+    if (rangeKey === "today") return todayStr + " to " + todayStr;
+    if (rangeKey === "week") {
+      var day = now.getDay();
+      var diff = day === 0 ? 6 : day - 1;
+      var start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff);
+      return fmt(start) + " to " + todayStr;
+    }
+    if (rangeKey === "month") {
+      var monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      return fmt(monthStart) + " to " + todayStr;
+    }
+    return "All Time";
+  }
+
   function exportSalesByAdvisorCsv() {
+    var rangeKey = window.__salesByAdvisorRange || currentSalesRange || "all";
+    var rangeLabel = formatDateRangeLabel(rangeKey);
     var sourceRows = window.__lastSalesByAdvisorRows;
     var lines = [];
+    var headers = ["Asesor", "Cantidad de Ventas", "Total", "Rango de Fechas"];
 
     if (Array.isArray(sourceRows) && sourceRows.length > 0) {
-      var filtered = filterSalesRows(sourceRows, currentSalesRange);
-      var headers = Object.keys(filtered[0] || sourceRows[0]);
+      var filtered = filterSalesRows(sourceRows, rangeKey);
       lines.push(headers.map(toCsvCell).join(","));
       filtered.forEach(function (r) {
-        lines.push(headers.map(function (h) { return toCsvCell(r[h]); }).join(","));
+        var advisor =
+          (r && (r.advisor || r.advisorName || r.advisor_name || r.name)) || "";
+        var salesCount =
+          (r && (r.orders !== undefined ? r.orders : r.salesCount !== undefined ? r.salesCount : r.sales_count)) || 0;
+        var currency = (r && r.currency) || "GYD";
+        var rawTotal =
+          (r && (r.revenue !== undefined ? r.revenue : r.totalRevenue !== undefined ? r.totalRevenue : r.totalAmount)) || 0;
+        var totalFormatted = currency + " " + Number(rawTotal || 0).toLocaleString();
+        lines.push(
+          [advisor, salesCount, totalFormatted, rangeLabel].map(toCsvCell).join(",")
+        );
       });
     } else {
       var container =
         document.querySelector('[id*="sales-by-advisor"], [id*="advisor-sales"], [data-panel*="sales"]');
       var table = container ? container.querySelector("table") : document.querySelector("table");
       if (table) {
-        table.querySelectorAll("tr").forEach(function (tr) {
+        var rows = Array.from(table.querySelectorAll("tr")).slice(1);
+        lines.push(headers.map(toCsvCell).join(","));
+        rows.forEach(function (tr) {
           var cells = Array.from(tr.querySelectorAll("th, td")).map(function (td) {
-            return toCsvCell(td.innerText.trim());
+            return td.innerText.trim();
           });
-          if (cells.length) lines.push(cells.join(","));
+          if (!cells.length) return;
+          var advisor = cells[0] || "";
+          var salesCount = cells[2] !== undefined ? cells[2] : (cells[1] || "0");
+          var totalVal = cells[cells.length - 1] || "0";
+          lines.push([advisor, salesCount, totalVal, rangeLabel].map(toCsvCell).join(","));
         });
       }
     }
 
     if (!lines.length) {
-      lines.push(["Range", "Status"].map(toCsvCell).join(","));
-      lines.push([currentSalesRange, "No sales data available"].map(toCsvCell).join(","));
+      lines.push(headers.map(toCsvCell).join(","));
+      lines.push(["Sin datos", "0", "GYD 0", rangeLabel].map(toCsvCell).join(","));
     }
 
-    var blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    var blob = new Blob([lines.join("
+")], { type: "text/csv;charset=utf-8;" });
     var url = URL.createObjectURL(blob);
     var link = document.createElement("a");
     link.href = url;
-    link.download = "sales-by-advisor-" + currentSalesRange + ".csv";
+    link.download = "sales-by-advisor-" + rangeKey + ".csv";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
