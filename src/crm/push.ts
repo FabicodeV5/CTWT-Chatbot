@@ -214,8 +214,8 @@ export async function sendTestPushToStaff(staffUserId?: string, endpoint?: strin
   if (!subs?.length) return 0;
 
   const payload: PushPayload = {
-    title: 'CTWT Inbox — Push Activo',
-    body: 'Las notificaciones en segundo plano están funcionando en este dispositivo.',
+    title: 'CTWT Inbox — Push Active',
+    body: 'Background push notifications are working on this device.',
     url: '/dashboard/',
     tag: 'ctwt-push-test',
   };
@@ -251,12 +251,12 @@ export async function notifyInboundMessagePush(
   if (!validSubs.length) return;
 
   const vapid = await getVapidConfig();
-  const senderLabel = conv?.customer_name || conv?.wa_user_id || 'Cliente de WhatsApp';
-  const modePrefix = conv?.mode === 'human' ? '👤 [Atención Humana] ' : '💬 ';
+  const senderLabel = conv?.customer_name || conv?.wa_user_id || 'WhatsApp Customer';
+  const modePrefix = conv?.mode === 'human' ? '👤 [Human Mode] ' : '💬 ';
 
   const payload: PushPayload = {
     title: `${modePrefix}${senderLabel}`,
-    body: (messageBody || 'Nuevo mensaje recibido').slice(0, 180),
+    body: (messageBody || 'New message received').slice(0, 180),
     conversationId,
     url: `/dashboard/?conv=${encodeURIComponent(conversationId)}`,
     tag: `conv-${conversationId}`,
