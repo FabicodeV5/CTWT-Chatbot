@@ -688,3 +688,117 @@ crmRouter.post('/push/test', async (req: CrmRequest, res: Response) => {
   const sent = await sendTestPushToStaff(staffId, endpoint);
   res.json({ sent });
 });
+
+// --- Account Password & Staff Deletion Routes ---
+
+const changePasswordSchema = z.object({
+  password: z.string().min(6, 'Password must be at least 6 characters').max(128),
+});
+
+crmRouter.post('/me/password', async (req: CrmRequest, res: Response) => {
+  const staffId = req.staff?.id;
+  if (!staffId || req.staff?.role === 'api_key') {
+    res.status(400).json({ error: 'Password change requires a signed-in staff account' });
+    return;
+  }
+
+  const parsed = changePasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Password must be at least 6 characters' });
+    return;
+  }
+
+  try {
+    const { error } = await supabase.auth.admin.updateUserById(staffId, {
+      password: parsed.data.password,
+    });
+    if (error) {
+      res.status(400).json({ error: error.message || 'Failed to update password' });
+      return;
+    }
+    res.json({ updated: true });
+  } catch (err) {
+    console.error('❌ [POST /crm/me/password] Error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+crmRouter.post('/admin/staff/:id/password', async (req: CrmRequest, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+  const targetId = String(req.params.id || '').trim();
+  if (!targetId) {
+    res.status(400).json({ error: 'Staff ID is required' });
+    return;
+  }
+
+  const parsed = changePasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Password must be at least 6 characters' });
+    return;
+  }
+
+  try {
+    const { error } = await supabase.auth.admin.updateUserById(targetId, {
+      password: parsed.data.password,
+    });
+    if (error) {
+      res.status(400).json({ error: error.message || 'Failed to update staff password' });
+      return;
+    }
+    res.json({ updated: true });
+  } catch (err) {
+    console.error('❌ [POST /crm/admin/staff/:id/password] Error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+crmRouter.delete('/admin/staff/:id', async (req: CrmRequest, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+  const targetId = String(req.params.id || '').trim();
+  if (!targetId) {
+    res.status(400).json({ error: 'Staff ID is required' });
+    return;
+  }
+
+  if (req.staff?.id === targetId) {
+    res.status(400).json({ error: 'You cannot delete your own admin account' });
+    return;
+  }
+
+  try {
+    await supabase
+      .from('conversations')
+      .update({ assigned_staff_id: null })
+      .eq('assigned_staff_id', targetId);
+
+    await supabase
+      .from('messages')
+      .update({ staff_user_id: null })
+      .eq('staff_user_id', targetId);
+
+    await supabase
+      .from('push_subscriptions')
+      .delete()
+      .eq('staff_user_id', targetId);
+
+    const { error: dbError } = await supabase
+      .from('staff_users')
+      .delete()
+      .eq('id', targetId);
+
+    if (dbError) {
+      res.status(500).json({ error: dbError.message || 'Failed to delete staff account' });
+      return;
+    }
+
+    const { error: authError } = await supabase.auth.admin.deleteUser(targetId);
+    if (authError && !String(authError.message || '').toLowerCase().includes('not found')) {
+      console.warn('⚠️ [DELETE /crm/admin/staff/:id] Auth delete warning:', authError.message);
+    }
+
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error('❌ [DELETE /crm/admin/staff/:id] Error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
