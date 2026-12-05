@@ -174,6 +174,7 @@
   }
 
   function showLogin(errorMsg = '') {
+    document.documentElement.classList.remove('has-session-token');
     stopPolling();
     document.title = BASE_TITLE;
     els.appView.classList.add('hidden');
