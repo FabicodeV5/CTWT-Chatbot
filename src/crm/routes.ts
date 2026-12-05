@@ -1,3 +1,4 @@
+import { getVapidPublicKey, savePushSubscription, removePushSubscription, sendTestPushToStaff } from './push.js';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { supabase } from '../db/supabase.js';
@@ -610,4 +611,80 @@ crmRouter.get('/media/:mediaId', async (req: CrmRequest, res: Response) => {
     console.error('❌ [GET /crm/media/:mediaId] Error:', err);
     res.status(500).json({ error: 'Failed to proxy WhatsApp media' });
   }
+});
+
+// --- Web Push Notification Routes ---
+
+const pushSubscribeSchema = z.object({
+  endpoint: z.string().url(),
+  keys: z.object({
+    p256dh: z.string().min(10),
+    auth: z.string().min(6),
+  }),
+});
+
+crmRouter.get('/push/vapid-public-key', async (_req: CrmRequest, res: Response) => {
+  try {
+    const publicKey = await getVapidPublicKey();
+    res.json({ publicKey });
+  } catch (err) {
+    console.error('❌ [GET /crm/push/vapid-public-key] Error:', err);
+    res.status(500).json({ error: 'Failed to load VAPID public key' });
+  }
+});
+
+crmRouter.post('/push/subscribe', async (req: CrmRequest, res: Response) => {
+  const parsed = pushSubscribeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid push subscription payload' });
+    return;
+  }
+
+  try {
+    const staffId = req.staff?.role !== 'api_key' ? req.staff?.id : undefined;
+    await savePushSubscription({
+      staffUserId: staffId,
+      staffEmail: req.staff?.email,
+      endpoint: parsed.data.endpoint,
+      p256dh: parsed.data.keys.p256dh,
+      auth: parsed.data.keys.auth,
+      userAgent: String(req.headers['user-agent'] || ''),
+    });
+    res.json({ subscribed: true });
+  } catch (err) {
+    console.error('❌ [POST /crm/push/subscribe] Error:', err);
+    res.status(500).json({ error: 'Failed to save push subscription' });
+  }
+});
+
+crmRouter.post('/push/unsubscribe', async (req: CrmRequest, res: Response) => {
+  const endpoint = String(req.body?.endpoint || '').trim();
+  if (!endpoint) {
+    res.status(400).json({ error: 'endpoint is required' });
+    return;
+  }
+  try {
+    await removePushSubscription(endpoint);
+    res.json({ unsubscribed: true });
+  } catch (err) {
+    console.error('❌ [POST /crm/push/unsubscribe] Error:', err);
+    res.status(500).json({ error: 'Failed to remove push subscription' });
+  }
+});
+
+crmRouter.post('/push/test', async (req: CrmRequest, res: Response) => {
+  const delayMs = Math.min(5000, Math.max(0, Number(req.body?.delayMs) || 0));
+  const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint : undefined;
+  const staffId = req.staff?.role !== 'api_key' ? req.staff?.id : undefined;
+
+  if (delayMs > 0) {
+    setTimeout(() => {
+      sendTestPushToStaff(staffId, endpoint).catch(() => {});
+    }, delayMs);
+    res.json({ scheduled: true, delayMs });
+    return;
+  }
+
+  const sent = await sendTestPushToStaff(staffId, endpoint);
+  res.json({ sent });
 });
