@@ -395,3 +395,21 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Ro
     grid-template-columns: 1fr;
   }
 }
+
+/* --- Web Push Toggle Button --- */
+.push-btn {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.push-btn.enabled {
+  background: #16a34a;
+  border-color: #15803d;
+  color: #ffffff;
+}
