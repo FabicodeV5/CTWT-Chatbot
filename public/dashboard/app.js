@@ -882,7 +882,7 @@
     try {
       const [staffRes, salesRes] = await Promise.all([
         apiFetch('/crm/admin/staff'),
-        apiFetch('/crm/admin/sales-summary'),
+        apiFetch(`/crm/admin/sales-summary?range=${encodeURIComponent(window.__salesByAdvisorRange || 'today')}`),
       ]);
       if (staffRes.ok) {
         const sData = await staffRes.json();
@@ -899,6 +899,7 @@
 
   adminEls.tabInbox?.addEventListener('click', () => switchTab('inbox'));
   adminEls.tabAdmin?.addEventListener('click', () => switchTab('admin'));
+  window.__reloadAdminSales = loadAdminData;
   adminEls.refreshBtn?.addEventListener('click', loadAdminData);
 
   adminEls.addStaffForm?.addEventListener('submit', async (e) => {
@@ -2795,7 +2796,7 @@
   }
 
   document.addEventListener("sales:range-change", function () {
-    if (typeof loadAdminData === "function") loadAdminData();
+    if (typeof window.__reloadAdminSales === "function") window.__reloadAdminSales();
   });
 })();
 

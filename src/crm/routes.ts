@@ -483,11 +483,30 @@ crmRouter.patch('/admin/staff/:id', async (req: CrmRequest, res: Response) => {
 crmRouter.get('/admin/sales-summary', async (req: CrmRequest, res: Response) => {
   if (!requireAdmin(req, res)) return;
   try {
-    const { data: sales, error } = await supabase
+    const range = String(req.query.range || 'all').toLowerCase();
+    let startIso: string | null = null;
+    const now = new Date();
+    if (range === 'today') {
+      startIso = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+    } else if (range === 'week') {
+      const day = now.getDay();
+      const diff = day === 0 ? 6 : day - 1;
+      startIso = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff).toISOString();
+    } else if (range === 'month') {
+      startIso = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    }
+
+    let salesQuery = supabase
       .from('customer_sales')
       .select('*')
       .neq('status', 'cancelled')
-      .neq('status', 'refunded')
+      .neq('status', 'refunded');
+
+    if (startIso) {
+      salesQuery = salesQuery.gte('sold_at', startIso);
+    }
+
+    const { data: sales, error } = await salesQuery
       .order('sold_at', { ascending: false })
       .limit(500);
 
