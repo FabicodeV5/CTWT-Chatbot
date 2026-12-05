@@ -1,3 +1,4 @@
+import { notifyInboundMessagePush } from '../crm/push.js';
 import { supabase } from '../db/supabase.js';
 
 export async function getOrCreateConversation(waUserId: string, profileName?: string) {
@@ -49,7 +50,7 @@ export async function isDuplicateInboundMessage(waMessageId: string): Promise<bo
   return Boolean(data);
 }
 
-export async function saveMessage(params: {
+async function _saveMessageInternal(params: {
   conversationId: string;
   role: 'user' | 'assistant' | 'system' | 'staff';
   content: string;
@@ -120,4 +121,17 @@ export async function getRecentMessages(conversationId: string, limit = 12) {
       ? `[Advisor ${row.staff_name}]: ${row.body}`
       : row.body,
   }));
+}
+
+export async function saveMessage(
+  ...args: Parameters<typeof _saveMessageInternal>
+): ReturnType<typeof _saveMessageInternal> {
+  const result = await _saveMessageInternal(...args);
+  const first = args[0] as { conversationId?: string; role?: string; content?: string } | undefined;
+  if (first?.role === 'user' && first.conversationId) {
+    notifyInboundMessagePush(first.conversationId, first.content || 'Nuevo mensaje').catch((err) => {
+      console.error('⚠️ [Push] Inbound notification error:', err);
+    });
+  }
+  return result;
 }
