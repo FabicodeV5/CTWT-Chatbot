@@ -1,5 +1,6 @@
+import crypto from 'crypto';
 import { getVapidPublicKey, savePushSubscription, removePushSubscription, sendTestPushToStaff } from './push.js';
-import { Router, type Response } from 'express';
+import { Router, type Response, raw as expressRaw } from 'express';
 import { z } from 'zod';
 import { supabase } from '../db/supabase.js';
 import { saveMessage } from '../agent/memory.js';
@@ -802,3 +803,197 @@ crmRouter.delete('/admin/staff/:id', async (req: CrmRequest, res: Response) => {
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+// --- Outbound WhatsApp Image Upload & Send ---
+
+crmRouter.post(
+  '/conversations/:id/image',
+  expressRaw({ type: ['image/jpeg', 'image/png', 'application/octet-stream'], limit: '8mb' }),
+  async (req: CrmRequest, res: Response) => {
+    const conversationId = String(req.params.id || '').trim();
+    if (!conversationId) {
+      res.status(400).json({ error: 'Conversation ID is required' });
+      return;
+    }
+
+    const imageBuffer = Buffer.isBuffer(req.body) ? req.body : null;
+    if (!imageBuffer || imageBuffer.length === 0) {
+      res.status(400).json({ error: 'Image file payload is required' });
+      return;
+    }
+
+    if (imageBuffer.length > 5 * 1024 * 1024) {
+      res.status(400).json({ error: 'Image must be smaller than 5 MB for WhatsApp' });
+      return;
+    }
+
+    const rawContentType = String(req.headers['content-type'] || 'image/jpeg').split(';')[0].trim().toLowerCase();
+    const mimeType = rawContentType === 'image/png' ? 'image/png' : 'image/jpeg';
+
+    let caption = '';
+    const rawCaptionHeader = String(req.headers['x-image-caption'] || '');
+    if (rawCaptionHeader) {
+      try {
+        caption = decodeURIComponent(rawCaptionHeader).trim().slice(0, 1024);
+      } catch {
+        caption = rawCaptionHeader.trim().slice(0, 1024);
+      }
+    }
+
+    const pauseBot = String(req.query.pauseBot ?? req.headers['x-pause-bot'] ?? 'true') !== 'false';
+
+    const token =
+      process.env.WHATSAPP_ACCESS_TOKEN ||
+      process.env.WHATSAPP_ACCESS_TOKEN ||
+      process.env.WHATSAPP_TOKEN ||
+      '';
+    const phoneNumberId =
+      process.env.WHATSAPP_PHONE_NUMBER_ID ||
+      process.env.WHATSAPP_PHONE_NUMBER_ID ||
+      process.env.PHONE_NUMBER_ID ||
+      '';
+
+    if (!token || !phoneNumberId) {
+      res.status(500).json({ error: 'WhatsApp credentials (token or phone number ID) are missing on server' });
+      return;
+    }
+
+    try {
+      const { data: conversation, error: convError } = await supabase
+        .from('conversations')
+        .select('id, wa_user_id, customer_name, mode')
+        .eq('id', conversationId)
+        .maybeSingle();
+
+      if (convError || !conversation) {
+        res.status(404).json({ error: 'Conversation not found' });
+        return;
+      }
+
+      // 1. Subir binario de imagen a WhatsApp Cloud API (/media)
+      const boundary = `----CTWTMedia${crypto.randomUUID().replace(/-/g, '')}`;
+      const ext = mimeType === 'image/png' ? 'png' : 'jpg';
+      const pre = Buffer.from(
+        `--${boundary}\r\n` +
+          `Content-Disposition: form-data; name="messaging_product"\r\n\r\nwhatsapp\r\n` +
+          `--${boundary}\r\n` +
+          `Content-Disposition: form-data; name="type"\r\n\r\n${mimeType}\r\n` +
+          `--${boundary}\r\n` +
+          `Content-Disposition: form-data; name="file"; filename="ctwt-image.${ext}"\r\n` +
+          `Content-Type: ${mimeType}\r\n\r\n`,
+        'utf8'
+      );
+      const post = Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8');
+      const multipartBody = Buffer.concat([pre, imageBuffer, post]);
+
+      const uploadRes = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/media`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': `multipart/form-data; boundary=${boundary}`,
+          },
+          body: Uint8Array.from(multipartBody),
+        }
+      );
+
+      const uploadJson: any = await uploadRes.json().catch(() => ({}));
+      const uploadedMediaId = uploadJson?.id ? String(uploadJson.id) : '';
+      if (!uploadRes.ok || !uploadedMediaId) {
+        console.error('❌ [WhatsApp Media Upload Error]:', uploadJson);
+        res.status(502).json({
+          error: uploadJson?.error?.message || 'Failed to upload image to WhatsApp Cloud API',
+        });
+        return;
+      }
+
+      // 2. Enviar el mensaje tipo image al cliente en WhatsApp
+      const sendRes = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: conversation.wa_user_id,
+            type: 'image',
+            image: {
+              id: uploadedMediaId,
+              ...(caption ? { caption } : {}),
+            },
+          }),
+        }
+      );
+
+      const sendJson: any = await sendRes.json().catch(() => ({}));
+      if (!sendRes.ok) {
+        console.error('❌ [WhatsApp Send Image Error]:', sendJson);
+        res.status(502).json({
+          error: sendJson?.error?.message || 'Failed to send image message on WhatsApp',
+        });
+        return;
+      }
+
+      const waMessageId = sendJson?.messages?.[0]?.id ?? undefined;
+      const agentName = req.staff?.fullName || 'CTWT Staff';
+      const agentId = req.staff?.id ?? null;
+      const summaryText = caption ? `[Image] ${caption}` : '[Image]';
+
+      // 3. Guardar en messages con metadata de imagen para previsualizar en la burbuja
+      await saveMessage({
+        conversationId: conversation.id,
+        role: 'staff',
+        content: summaryText,
+        whatsappMessageId: waMessageId,
+        staffUserId: agentId,
+        staffName: agentName,
+        deliveryStatus: 'sent',
+        metadata: {
+          mediaType: 'image',
+          mediaId: uploadedMediaId,
+          mimeType,
+          caption: caption || undefined,
+        },
+      });
+
+      if (pauseBot) {
+        await supabase
+          .from('conversations')
+          .update({
+            mode: 'human',
+            assigned_staff_id: agentId,
+            assigned_staff_name: agentName,
+          })
+          .eq('id', conversation.id);
+      }
+
+      syncCustomerOnMessage({
+        waUserId: conversation.wa_user_id,
+        customerName: conversation.customer_name ?? undefined,
+        sender: 'staff',
+        messageBody: summaryText,
+        mode: pauseBot ? 'human' : (conversation.mode as 'bot' | 'human'),
+      }).catch(() => {});
+
+      res.json({
+        sent: true,
+        conversationId: conversation.id,
+        mediaId: uploadedMediaId,
+        waMessageId: waMessageId ?? null,
+        sentBy: {
+          staffUserId: agentId,
+          staffName: agentName,
+          role: req.staff?.role ?? 'agent',
+        },
+      });
+    } catch (err) {
+      console.error('❌ [POST /crm/conversations/:id/image] Error:', err);
+      res.status(500).json({ error: 'Internal server error while sending image' });
+    }
+  }
+);
