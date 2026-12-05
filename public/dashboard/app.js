@@ -6,6 +6,7 @@
 
   const audioBlobCache = new Map();
   const imageBlobCache = new Map();
+  const docBlobCache = new Map();
 
   const state = {
     session: null,
@@ -393,6 +394,87 @@
             });
         }
         bubble.appendChild(imgWrap);
+      } else if (m.tool_calls?.mediaType === 'document' && m.tool_calls?.mediaId) {
+        const docMediaId = m.tool_calls.mediaId;
+        const docFilename = m.tool_calls.filename || 'Document.pdf';
+        const docMime = m.tool_calls.mimeType || 'application/pdf';
+
+        const docWrap = document.createElement('div');
+        docWrap.className = 'doc-msg-wrap';
+
+        const card = document.createElement('div');
+        card.className = 'doc-msg-card';
+
+        const badge = document.createElement('div');
+        badge.className = 'doc-msg-badge';
+        badge.textContent = docFilename.toLowerCase().endsWith('.pdf') ? 'PDF' : 'DOC';
+
+        const cardBody = document.createElement('div');
+        cardBody.className = 'doc-msg-body';
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'doc-msg-title';
+        titleEl.textContent = docFilename;
+
+        const actionsEl = document.createElement('div');
+        actionsEl.className = 'doc-msg-actions';
+
+        const renderDocLinks = (blobUrl) => {
+          actionsEl.textContent = '';
+          const openLink = document.createElement('a');
+          openLink.href = blobUrl;
+          openLink.target = '_blank';
+          openLink.rel = 'noopener noreferrer';
+          openLink.className = 'doc-action-link';
+          openLink.textContent = 'Open PDF';
+
+          const dlLink = document.createElement('a');
+          dlLink.href = blobUrl;
+          dlLink.download = docFilename;
+          dlLink.className = 'doc-action-link secondary';
+          dlLink.textContent = 'Download';
+
+          actionsEl.append(openLink, dlLink);
+        };
+
+        if (docBlobCache.has(docMediaId)) {
+          renderDocLinks(docBlobCache.get(docMediaId));
+        } else {
+          const loadBtn = document.createElement('button');
+          loadBtn.type = 'button';
+          loadBtn.className = 'doc-action-btn';
+          loadBtn.textContent = '📄 Load PDF';
+          loadBtn.addEventListener('click', async () => {
+            loadBtn.disabled = true;
+            loadBtn.textContent = 'Loading PDF...';
+            try {
+              const res = await apiFetch(`/crm/media/${encodeURIComponent(docMediaId)}`);
+              if (!res.ok) throw new Error('PDF unavailable');
+              const buf = await res.arrayBuffer();
+              const pdfBlob = new Blob([buf], { type: docMime });
+              const blobUrl = URL.createObjectURL(pdfBlob);
+              docBlobCache.set(docMediaId, blobUrl);
+              renderDocLinks(blobUrl);
+            } catch {
+              loadBtn.disabled = false;
+              loadBtn.textContent = 'Retry PDF';
+            }
+          });
+          actionsEl.appendChild(loadBtn);
+        }
+
+        cardBody.append(titleEl, actionsEl);
+        card.append(badge, cardBody);
+        docWrap.appendChild(card);
+
+        if (m.tool_calls?.caption) {
+          const cap = document.createElement('div');
+          cap.className = 'wa-image-caption';
+          cap.textContent = m.tool_calls.caption;
+          docWrap.appendChild(cap);
+        }
+
+        bubble.appendChild(docWrap);
       } else {
         bubble.textContent = m.body || '';
       }
@@ -1587,6 +1669,200 @@
       clearPendingImage();
     }
     return _prevSelectConvForImg(conversationId);
+  };
+
+
+  // --- Outbound PDF Quote & Invoice Attachment ---
+  const docAttachEls = {
+    fileInput: document.getElementById('pdf-file-input'),
+    attachBtn: document.getElementById('attach-pdf-btn'),
+    previewWrap: document.getElementById('doc-attach-preview'),
+    name: document.getElementById('doc-attach-name'),
+    meta: document.getElementById('doc-attach-meta'),
+    removeBtn: document.getElementById('remove-doc-btn'),
+  };
+
+  let pendingDoc = null; // { file, name, size }
+
+  function clearPendingDoc() {
+    pendingDoc = null;
+    if (docAttachEls.fileInput) docAttachEls.fileInput.value = '';
+    docAttachEls.previewWrap?.classList.add('hidden');
+    if (els.replyInput && !pendingImage) {
+      els.replyInput.placeholder = defaultReplyPlaceholder;
+    }
+  }
+
+  function selectPdfFile(file) {
+    if (!file) return;
+    const isPdf =
+      file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
+      window.alert('Please select a PDF document (.pdf).');
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      window.alert('PDF is larger than the 20 MB limit.');
+      return;
+    }
+
+    // Limpiar imagen pendiente si hubiera una seleccionada
+    if (typeof clearPendingImage === 'function') {
+      clearPendingImage();
+    }
+
+    const cleanName = file.name || 'Document.pdf';
+    pendingDoc = { file, name: cleanName, size: file.size };
+
+    if (docAttachEls.name) docAttachEls.name.textContent = cleanName;
+    if (docAttachEls.meta) docAttachEls.meta.textContent = `${formatBytes(file.size)} • Ready to send`;
+    docAttachEls.previewWrap?.classList.remove('hidden');
+
+    if (els.replyInput) {
+      els.replyInput.placeholder = 'Add an optional note for this PDF... (Enter or Send to deliver)';
+      els.replyInput.focus();
+    }
+  }
+
+  docAttachEls.attachBtn?.addEventListener('click', () => {
+    if (state.isSending) return;
+    docAttachEls.fileInput?.click();
+  });
+
+  docAttachEls.fileInput?.addEventListener('change', () => {
+    const file = docAttachEls.fileInput.files?.[0];
+    if (file) selectPdfFile(file);
+  });
+
+  docAttachEls.removeBtn?.addEventListener('click', () => {
+    clearPendingDoc();
+  });
+
+  // Si el usuario elige una foto mientras hay un PDF pendiente, limpiar el PDF
+  attachEls.fileInput?.addEventListener('change', () => {
+    if (attachEls.fileInput.files?.length) {
+      clearPendingDoc();
+    }
+  });
+
+  // Soporte para arrastrar y soltar (Drag & Drop) PDFs o fotos directo al chat
+  els.chatContainer?.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    els.chatContainer.classList.add('drag-over');
+  });
+
+  els.chatContainer?.addEventListener('dragleave', (e) => {
+    if (!els.chatContainer.contains(e.relatedTarget)) {
+      els.chatContainer.classList.remove('drag-over');
+    }
+  });
+
+  els.chatContainer?.addEventListener('drop', (e) => {
+    e.preventDefault();
+    els.chatContainer.classList.remove('drag-over');
+    if (state.isSending || !state.selectedId) return;
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+      selectPdfFile(file);
+    } else if (file.type.startsWith('image/')) {
+      clearPendingDoc();
+      selectImageFile(file);
+    } else {
+      window.alert('Only PDF documents and images are supported.');
+    }
+  });
+
+  async function sendPendingDocument() {
+    if (!pendingDoc || !state.selectedId || state.isSending) return;
+    state.isSending = true;
+    els.sendBtn.disabled = true;
+    if (docAttachEls.attachBtn) docAttachEls.attachBtn.disabled = true;
+    if (attachEls.attachBtn) attachEls.attachBtn.disabled = true;
+    els.replyStatus.textContent = 'Uploading PDF to WhatsApp...';
+
+    const caption = els.replyInput?.value.trim() || '';
+    const pauseBot = els.pauseBotCheckbox?.checked ? 'true' : 'false';
+
+    try {
+      const token = state.session?.accessToken || '';
+      const sendAttempt = async (bearer) =>
+        fetch(`/crm/conversations/${encodeURIComponent(state.selectedId)}/document?pauseBot=${pauseBot}`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${bearer}`,
+            'Content-Type': 'application/pdf',
+            'X-Document-Filename': encodeURIComponent(pendingDoc.name),
+            ...(caption ? { 'X-Document-Caption': encodeURIComponent(caption) } : {}),
+          },
+          body: pendingDoc.file,
+        });
+
+      let res = await sendAttempt(token);
+      if (res.status === 401 && typeof refreshAccessToken === 'function') {
+        const refreshed = await refreshAccessToken();
+        if (refreshed) {
+          res = await sendAttempt(state.session?.accessToken || '');
+        }
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        els.replyStatus.textContent = data.error || 'Failed to send PDF';
+        return;
+      }
+
+      if (data.mediaId) {
+        const cachedPdfUrl = URL.createObjectURL(
+          new Blob([pendingDoc.file], { type: 'application/pdf' })
+        );
+        docBlobCache.set(data.mediaId, cachedPdfUrl);
+      }
+
+      clearPendingDoc();
+      if (els.replyInput) els.replyInput.value = '';
+      els.replyStatus.textContent = `PDF sent as ${data.sentBy?.staffName || 'Staff'}`;
+      await fetchMessages(state.selectedId, true);
+      await fetchConversations();
+    } catch {
+      els.replyStatus.textContent = 'Network error sending PDF';
+    } finally {
+      state.isSending = false;
+      els.sendBtn.disabled = false;
+      if (docAttachEls.attachBtn) docAttachEls.attachBtn.disabled = false;
+      if (attachEls.attachBtn) attachEls.attachBtn.disabled = false;
+    }
+  }
+
+  els.replyForm?.addEventListener(
+    'submit',
+    (e) => {
+      if (!pendingDoc) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      sendPendingDocument();
+    },
+    true
+  );
+
+  els.replyInput?.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && pendingDoc) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sendPendingDocument();
+      }
+    },
+    true
+  );
+
+  const _prevSelectConvForDoc = selectConversation;
+  selectConversation = async function (conversationId) {
+    if (conversationId !== state.selectedId) {
+      clearPendingDoc();
+    }
+    return _prevSelectConvForDoc(conversationId);
   };
 
   init();
