@@ -558,3 +558,115 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Ro
     font-size: 12px;
   }
 }
+
+/* --- PDF Document Previews & Chat Cards --- */
+.doc-attach-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+}
+.doc-attach-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 6px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.doc-msg-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.doc-msg-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 230px;
+  max-width: 320px;
+}
+.doc-msg-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.doc-msg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+.doc-msg-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+  line-height: 1.25;
+}
+.doc-msg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.doc-action-btn,
+.doc-action-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid #bfdbfe;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.doc-action-btn:hover,
+.doc-action-link:hover {
+  background: #dbeafe;
+}
+.doc-action-link.secondary {
+  background: #f8fafc;
+  border-color: var(--border);
+  color: var(--text);
+}
+.chat-container.drag-over {
+  outline: 2px dashed var(--primary);
+  outline-offset: -6px;
+}
+
+@media (max-width: 768px) {
+  .doc-msg-card {
+    min-width: 190px;
+    max-width: 100%;
+    padding: 8px 10px;
+  }
+}
