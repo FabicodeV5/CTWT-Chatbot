@@ -11,8 +11,8 @@
   <link rel="apple-touch-icon" href="/dashboard/logo.png" />
   <link rel="manifest" href="/dashboard/manifest.json" />
   <link rel="icon" type="image/png" href="/dashboard/logo.png" />
-  <link rel="stylesheet" href="/dashboard/styles.css?v=12" />
-  <script src="/dashboard/app.js?v=12" defer></script>
+  <link rel="stylesheet" href="/dashboard/styles.css?v=13" />
+  <script src="/dashboard/app.js?v=13" defer></script>
 </head>
 <body>
   <section id="login-view" class="login-view">
@@ -89,6 +89,7 @@
             </div>
             <div class="chat-actions">
               <span id="chat-mode-badge" class="mode-pill">Bot Mode</span>
+              <button id="open-quote-btn" type="button" class="btn-secondary">🧾 Quote</button>
               <button id="record-sale-btn" type="button" class="btn-secondary">Record Sale</button>
               <button id="toggle-mode-btn" type="button" class="btn-secondary">Pause Bot (Take Over)</button>
             </div>
@@ -315,6 +316,93 @@
         <div class="modal-actions">
           <button id="cancel-pwd-btn" type="button" class="btn-secondary">Cancel</button>
           <button id="submit-pwd-btn" type="submit" class="btn-primary">Update Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Quick PDF Quote Generator Modal -->
+  <div id="quote-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h3>Generate Official CTWT Quotation (PDF)</h3>
+        <button id="close-quote-modal" type="button" class="btn-xs">✕</button>
+      </div>
+      <p id="quote-advisor-label" class="subtitle"></p>
+      <form id="quote-form">
+        <div class="modal-grid">
+          <div>
+            <label for="quote-customer-name">Customer / Attention</label>
+            <input id="quote-customer-name" type="text" required placeholder="Customer or Contact Name" />
+          </div>
+          <div>
+            <label for="quote-customer-company">Company / Address (Optional)</label>
+            <input id="quote-customer-company" type="text" placeholder="Company name, TIN, or address" />
+          </div>
+          <div>
+            <label for="quote-number">Quote #</label>
+            <input id="quote-number" type="text" required />
+          </div>
+          <div>
+            <label for="quote-valid-days">Validity</label>
+            <select id="quote-valid-days">
+              <option value="7">Valid for 7 Days</option>
+              <option value="14">Valid for 14 Days</option>
+              <option value="30">Valid for 30 Days</option>
+            </select>
+          </div>
+          <div>
+            <label for="quote-currency">Currency</label>
+            <select id="quote-currency">
+              <option value="GYD">GYD ($)</option>
+              <option value="USD">USD ($)</option>
+            </select>
+          </div>
+          <div>
+            <label for="quote-branch">Branch</label>
+            <select id="quote-branch">
+              <option value="Lot 4 Mandela Ave, Georgetown">Mandela Ave</option>
+              <option value="Giftland Mall, Georgetown">Giftland Mall</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="quote-items-section">
+          <div class="quote-items-header">
+            <label>Line Items (Products / Services)</label>
+            <button id="add-quote-item-btn" type="button" class="btn-xs">+ Add Item</button>
+          </div>
+          <div id="quote-items-list" class="quote-items-list"></div>
+        </div>
+
+        <div class="quote-summary-bar">
+          <div class="quote-tax-controls">
+            <label class="checkbox-label">
+              <input id="quote-vat-checkbox" type="checkbox" />
+              Add 14% VAT
+            </label>
+            <div class="quote-discount-wrap">
+              <label for="quote-discount">Discount:</label>
+              <input id="quote-discount" type="number" min="0" step="0.01" value="0" />
+            </div>
+          </div>
+          <div class="quote-totals-Readout">
+            <div id="quote-subtotal-text" class="quote-sub-line">Subtotal: GYD 0</div>
+            <div id="quote-total-preview" class="sale-total-box">Total: GYD 0</div>
+          </div>
+        </div>
+
+        <div class="field-full" style="margin-top: 10px;">
+          <label for="quote-notes">Terms / Notes</label>
+          <input id="quote-notes" type="text" value="Prices subject to stock availability. Payment via cash, bank transfer, or MMG." />
+        </div>
+
+        <p id="quote-form-status" class="form-status"></p>
+        <div class="modal-actions quote-modal-actions">
+          <button id="cancel-quote-btn" type="button" class="btn-secondary">Cancel</button>
+          <button id="preview-quote-btn" type="button" class="btn-secondary">Preview PDF</button>
+          <button id="attach-quote-btn" type="button" class="btn-secondary">Attach Only</button>
+          <button id="send-quote-btn" type="submit" class="btn-primary">Send PDF to WhatsApp</button>
         </div>
       </form>
     </div>
