@@ -116,8 +116,10 @@ whatsappRouter.post('/', verifyMetaSignature, async (req: Request, res: Response
       const conversation = await getOrCreateConversation(from, profileName);
       const isAudio = message.type === 'audio' || message.type === 'voice';
       const isImage = message.type === 'image';
+      const isDocument = message.type === 'document';
       const audioMedia = (message as any).audio ?? (message as any).voice;
       const imageMedia = (message as any).image;
+      const docMedia = (message as any).document;
       const imageCaption = typeof imageMedia?.caption === 'string' ? imageMedia.caption.trim() : '';
 
       let content = `[${message.type} attachment]`;
@@ -137,6 +139,20 @@ whatsappRouter.post('/', verifyMetaSignature, async (req: Request, res: Response
           mediaId: imageMedia.id,
           mimeType: imageMedia.mime_type || 'image/jpeg',
           caption: imageCaption || undefined,
+        };
+      } else if (isDocument && docMedia?.id) {
+        const docFilename =
+          typeof docMedia?.filename === 'string' && docMedia.filename.trim()
+            ? docMedia.filename.trim()
+            : 'Document.pdf';
+        const docCaption = typeof docMedia?.caption === 'string' ? docMedia.caption.trim() : '';
+        content = docCaption ? `[PDF: ${docFilename}] ${docCaption}` : `[PDF: ${docFilename}]`;
+        metadata = {
+          mediaType: 'document',
+          mediaId: docMedia.id,
+          mimeType: docMedia.mime_type || 'application/pdf',
+          filename: docFilename,
+          caption: docCaption || undefined,
         };
       }
 
