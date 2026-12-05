@@ -926,5 +926,85 @@
     }
   });
 
+
+  // --- Mobile Master-Detail Navigation ---
+  const workspaceEl = document.getElementById('workspace-view');
+  let mobileBackBtn = document.getElementById('mobile-back-btn');
+
+  if (!mobileBackBtn && els.chatContainer) {
+    mobileBackBtn = document.createElement('button');
+    mobileBackBtn.id = 'mobile-back-btn';
+    mobileBackBtn.type = 'button';
+    mobileBackBtn.className = 'mobile-back-btn';
+    mobileBackBtn.textContent = '← Chats';
+    const headerEl = els.chatContainer.firstElementChild;
+    if (headerEl) {
+      headerEl.insertBefore(mobileBackBtn, headerEl.firstChild);
+    }
+  }
+
+  function isMobileViewport() {
+    return window.matchMedia('(max-width: 768px)').matches;
+  }
+
+  function updateMobileBackBadge() {
+    if (!mobileBackBtn) return;
+    const otherUnread = state.conversations.reduce((sum, c) => {
+      if (c.id === state.selectedId) return sum;
+      return sum + (Number(c.unread_count) || 0);
+    }, 0);
+    mobileBackBtn.textContent = otherUnread > 0 ? `← Chats (${otherUnread})` : '← Chats';
+  }
+
+  function closeMobileChat(fromPopState = false) {
+    workspaceEl?.classList.remove('mobile-chat-open');
+    if (!fromPopState && history.state?.ctwtMobileChat) {
+      history.back();
+    }
+  }
+
+  mobileBackBtn?.addEventListener('click', () => {
+    closeMobileChat(false);
+  });
+
+  window.addEventListener('popstate', () => {
+    if (workspaceEl?.classList.contains('mobile-chat-open')) {
+      closeMobileChat(true);
+    }
+  });
+
+  const _origSelectConversation = selectConversation;
+  selectConversation = async function (conversationId) {
+    if (isMobileViewport()) {
+      const alreadyOpen = workspaceEl?.classList.contains('mobile-chat-open');
+      workspaceEl?.classList.add('mobile-chat-open');
+      if (!alreadyOpen && !history.state?.ctwtMobileChat) {
+        history.pushState({ ctwtMobileChat: true }, '');
+      }
+    }
+    await _origSelectConversation(conversationId);
+    updateMobileBackBadge();
+  };
+
+  const _origRenderConversations = renderConversations;
+  renderConversations = function () {
+    _origRenderConversations();
+    updateMobileBackBadge();
+  };
+
+  adminEls.tabInbox?.addEventListener('click', () => {
+    if (isMobileViewport()) {
+      closeMobileChat(false);
+    }
+  });
+
+  els.replyInput?.addEventListener('focus', () => {
+    if (isMobileViewport()) {
+      setTimeout(() => {
+        if (els.messageList) els.messageList.scrollTop = els.messageList.scrollHeight;
+      }, 250);
+    }
+  });
+
   init();
 })();
