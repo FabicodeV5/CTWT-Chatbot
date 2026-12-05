@@ -1006,5 +1006,183 @@
     }
   });
 
+
+  // --- Web Push (Service Worker) Integration ---
+  let swRegistration = null;
+  let activePushSub = null;
+  let pendingDeepLinkConvId = new URLSearchParams(window.location.search).get('conv');
+
+  const pushBtn = document.createElement('button');
+  pushBtn.id = 'push-btn';
+  pushBtn.type = 'button';
+  pushBtn.className = 'push-btn';
+  pushBtn.textContent = '🔔 Activar Push';
+
+  const logoutBtnEl = document.getElementById('logout-btn');
+  if (logoutBtnEl?.parentElement) {
+    logoutBtnEl.parentElement.insertBefore(pushBtn, logoutBtnEl);
+  } else {
+    document.querySelector('.topbar')?.appendChild(pushBtn);
+  }
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  function isIosBrowserNotInstalled() {
+    const ua = window.navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    return isIOS && !isStandalone;
+  }
+
+  function renderPushBtnState() {
+    if (activePushSub) {
+      pushBtn.classList.add('enabled');
+      pushBtn.textContent = '🔔 Push Activo';
+      pushBtn.title = 'Toca para enviar una prueba de pantalla bloqueada o desactivar';
+    } else {
+      pushBtn.classList.remove('enabled');
+      pushBtn.textContent = '🔔 Activar Push';
+      pushBtn.title = 'Recibir notificaciones incluso con la app cerrada';
+    }
+  }
+
+  async function syncSubWithBackend(sub) {
+    if (!sub || !state.session?.accessToken) return;
+    const subJson = sub.toJSON();
+    await apiFetch('/crm/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({
+        endpoint: subJson.endpoint,
+        keys: subJson.keys,
+      }),
+    });
+  }
+
+  async function setupWebPush() {
+    if (!('serviceWorker' in navigator)) {
+      pushBtn.classList.add('hidden');
+      return;
+    }
+    try {
+      swRegistration = await navigator.serviceWorker.register('/dashboard/sw.js', {
+        scope: '/dashboard/',
+      });
+      if ('PushManager' in window) {
+        activePushSub = await swRegistration.pushManager.getSubscription();
+        renderPushBtnState();
+        if (activePushSub && state.session?.accessToken) {
+          syncSubWithBackend(activePushSub).catch(() => {});
+        }
+      }
+    } catch (err) {
+      console.warn('SW registration failed:', err);
+    }
+  }
+
+  pushBtn.addEventListener('click', async () => {
+    if (isIosBrowserNotInstalled() && !('PushManager' in window)) {
+      window.alert(
+        'En iPhone/iPad: toca el botón Compartir de Safari → "Agregar a inicio", abre CTWT Inbox desde tu pantalla principal y toca "Activar Push".'
+      );
+      return;
+    }
+
+    if (!('PushManager' in window) || !('Notification' in window)) {
+      window.alert('Este navegador no soporta Web Push en segundo plano.');
+      return;
+    }
+
+    if (activePushSub) {
+      const sendTest = window.confirm(
+        'Push ya está activo en este dispositivo.\n\n¿Enviar una notificación de prueba en 4 segundos? (Acepta y bloquea la pantalla de tu celular para probarla).'
+      );
+      if (sendTest) {
+        const subJson = activePushSub.toJSON();
+        await apiFetch('/crm/push/test', {
+          method: 'POST',
+          body: JSON.stringify({ delayMs: 4000, endpoint: subJson.endpoint }),
+        });
+      }
+      return;
+    }
+
+    pushBtn.disabled = true;
+    pushBtn.textContent = 'Activando...';
+
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        window.alert('Debes permitir las notificaciones en el navegador para activar Push.');
+        return;
+      }
+
+      if (!swRegistration) {
+        swRegistration = await navigator.serviceWorker.register('/dashboard/sw.js', {
+          scope: '/dashboard/',
+        });
+      }
+      await navigator.serviceWorker.ready;
+
+      const keyRes = await apiFetch('/crm/push/vapid-public-key');
+      const keyData = await keyRes.json();
+      if (!keyRes.ok || !keyData.publicKey) {
+        throw new Error('No se pudo obtener la llave VAPID');
+      }
+
+      activePushSub = await swRegistration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
+      });
+
+      await syncSubWithBackend(activePushSub);
+      renderPushBtnState();
+
+      await apiFetch('/crm/push/test', {
+        method: 'POST',
+        body: JSON.stringify({ delayMs: 3500, endpoint: activePushSub.endpoint }),
+      });
+      window.alert('¡Push activado! Minimiza el navegador o bloquea tu celular ahora: recibirás una notificación de prueba en 3 segundos.');
+    } catch (err) {
+      console.error('Push subscribe error:', err);
+      window.alert('No se pudo activar Web Push. Verifica haber ejecutado la tabla SQL en Supabase.');
+    } finally {
+      pushBtn.disabled = false;
+      renderPushBtnState();
+    }
+  });
+
+  navigator.serviceWorker?.addEventListener('message', (event) => {
+    if (event.data?.type === 'OPEN_CONVERSATION' && event.data.conversationId) {
+      switchTab('inbox');
+      selectConversation(event.data.conversationId);
+    }
+  });
+
+  const _prevShowAppForPush = showApp;
+  showApp = function () {
+    _prevShowAppForPush();
+    setupWebPush();
+  };
+
+  const _prevRenderConvsForPush = renderConversations;
+  renderConversations = function () {
+    _prevRenderConvsForPush();
+    if (pendingDeepLinkConvId && state.conversations.some((c) => c.id === pendingDeepLinkConvId)) {
+      const targetId = pendingDeepLinkConvId;
+      pendingDeepLinkConvId = null;
+      history.replaceState({}, '', '/dashboard/');
+      selectConversation(targetId);
+    }
+  };
+
   init();
 })();
