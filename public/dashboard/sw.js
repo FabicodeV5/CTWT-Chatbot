@@ -9,7 +9,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('push', (event) => {
   let payload = {
     title: 'CTWT Inbox',
-    body: 'Nuevo mensaje en WhatsApp',
+    body: 'New WhatsApp message',
     url: '/dashboard/',
     conversationId: null,
     tag: 'ctwt-inbox',
