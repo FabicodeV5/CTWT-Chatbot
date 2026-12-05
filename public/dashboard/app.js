@@ -320,13 +320,13 @@
           const loadBtn = document.createElement('button');
           loadBtn.type = 'button';
           loadBtn.className = 'btn-audio-load';
-          loadBtn.textContent = '▶ Reproducir nota de voz';
+          loadBtn.textContent = '▶ Play voice note';
           loadBtn.addEventListener('click', async () => {
             loadBtn.disabled = true;
-            loadBtn.textContent = 'Cargando audio...';
+            loadBtn.textContent = 'Loading audio...';
             try {
               const res = await apiFetch(`/crm/media/${encodeURIComponent(mediaId)}`);
-              if (!res.ok) throw new Error('Audio no disponible');
+              if (!res.ok) throw new Error('Audio unavailable');
               const blob = await res.blob();
               const blobUrl = URL.createObjectURL(blob);
               audioBlobCache.set(mediaId, blobUrl);
@@ -339,7 +339,7 @@
               audioWrap.appendChild(audioEl);
             } catch {
               loadBtn.disabled = false;
-              loadBtn.textContent = 'Error al cargar audio (reintentar)';
+              loadBtn.textContent = 'Failed to load audio (retry)';
             }
           });
           audioWrap.appendChild(loadBtn);
@@ -358,7 +358,7 @@
           link.rel = 'noopener noreferrer';
           const img = document.createElement('img');
           img.src = blobUrl;
-          img.alt = m.tool_calls?.caption || 'Imagen de WhatsApp';
+          img.alt = m.tool_calls?.caption || 'WhatsApp image';
           img.className = 'wa-image-preview';
           link.appendChild(img);
           imgWrap.appendChild(link);
@@ -375,12 +375,12 @@
         } else {
           const placeholder = document.createElement('div');
           placeholder.className = 'wa-image-loading';
-          placeholder.textContent = 'Cargando imagen...';
+          placeholder.textContent = 'Loading image...';
           imgWrap.appendChild(placeholder);
 
           apiFetch(`/crm/media/${encodeURIComponent(imgMediaId)}`)
             .then((res) => {
-              if (!res.ok) throw new Error('Imagen no disponible');
+              if (!res.ok) throw new Error('Image unavailable');
               return res.blob();
             })
             .then((blob) => {
@@ -389,7 +389,7 @@
               renderImg(blobUrl);
             })
             .catch(() => {
-              placeholder.textContent = 'No se pudo cargar la imagen';
+              placeholder.textContent = 'Failed to load image';
             });
         }
         bubble.appendChild(imgWrap);
@@ -672,24 +672,67 @@
       statusTd.appendChild(pill);
 
       const actionTd = document.createElement('td');
+      const actionsWrap = document.createElement('div');
+      actionsWrap.className = 'staff-actions';
+
       if (s.id === state.session?.staff?.id) {
-        actionTd.textContent = 'You';
+        const youSpan = document.createElement('span');
+        youSpan.className = 'you-badge';
+        youSpan.textContent = 'You';
+        const myPwdBtn = document.createElement('button');
+        myPwdBtn.type = 'button';
+        myPwdBtn.className = 'btn-xs';
+        myPwdBtn.textContent = 'Password';
+        myPwdBtn.addEventListener('click', () => openPasswordModal(null));
+        actionsWrap.append(youSpan, myPwdBtn);
       } else {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn-xs';
-        btn.textContent = s.is_active ? 'Deactivate' : 'Activate';
-        btn.addEventListener('click', async () => {
-          btn.disabled = true;
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'btn-xs';
+        toggleBtn.textContent = s.is_active ? 'Deactivate' : 'Activate';
+        toggleBtn.addEventListener('click', async () => {
+          toggleBtn.disabled = true;
           const res = await apiFetch(`/crm/admin/staff/${encodeURIComponent(s.id)}`, {
             method: 'PATCH',
             body: JSON.stringify({ isActive: !s.is_active }),
           });
           if (res.ok) loadAdminData();
-          else btn.disabled = false;
+          else toggleBtn.disabled = false;
         });
-        actionTd.appendChild(btn);
+
+        const pwdBtn = document.createElement('button');
+        pwdBtn.type = 'button';
+        pwdBtn.className = 'btn-xs';
+        pwdBtn.textContent = 'Password';
+        pwdBtn.addEventListener('click', () => openPasswordModal(s));
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-danger-xs';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', async () => {
+          const ok = window.confirm(
+            `Delete staff account for ${s.full_name} (${s.email})?\n\nThis removes their login access immediately while keeping their past chat messages and sales history.`
+          );
+          if (!ok) return;
+          delBtn.disabled = true;
+          delBtn.textContent = 'Deleting...';
+          const res = await apiFetch(`/crm/admin/staff/${encodeURIComponent(s.id)}`, {
+            method: 'DELETE',
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) {
+            loadAdminData();
+          } else {
+            window.alert(data.error || 'Failed to delete staff account');
+            delBtn.disabled = false;
+            delBtn.textContent = 'Delete';
+          }
+        });
+
+        actionsWrap.append(toggleBtn, pwdBtn, delBtn);
       }
+      actionTd.appendChild(actionsWrap);
 
       tr.append(nameTd, roleTd, branchTd, statusTd, actionTd);
       tbody.appendChild(tr);
@@ -1016,9 +1059,9 @@
   pushBtn.id = 'push-btn';
   pushBtn.type = 'button';
   pushBtn.className = 'push-btn';
-  pushBtn.textContent = '🔔 Activar Push';
+  pushBtn.textContent = '🔔 Enable Push';
 
-  const logoutBtnEl = document.getElementById('logout-btn');
+  const logoutBtnEl = document.getElementById('change-pwd-btn') || document.getElementById('logout-btn');
   if (logoutBtnEl?.parentElement) {
     logoutBtnEl.parentElement.insertBefore(pushBtn, logoutBtnEl);
   } else {
@@ -1046,12 +1089,12 @@
   function renderPushBtnState() {
     if (activePushSub) {
       pushBtn.classList.add('enabled');
-      pushBtn.textContent = '🔔 Push Activo';
-      pushBtn.title = 'Toca para enviar una prueba de pantalla bloqueada o desactivar';
+      pushBtn.textContent = '🔔 Push On';
+      pushBtn.title = 'Tap to send a lock-screen test notification';
     } else {
       pushBtn.classList.remove('enabled');
-      pushBtn.textContent = '🔔 Activar Push';
-      pushBtn.title = 'Recibir notificaciones incluso con la app cerrada';
+      pushBtn.textContent = '🔔 Enable Push';
+      pushBtn.title = 'Receive notifications even when the app is closed';
     }
   }
 
@@ -1091,19 +1134,19 @@
   pushBtn.addEventListener('click', async () => {
     if (isIosBrowserNotInstalled() && !('PushManager' in window)) {
       window.alert(
-        'En iPhone/iPad: toca el botón Compartir de Safari → "Agregar a inicio", abre CTWT Inbox desde tu pantalla principal y toca "Activar Push".'
+        'On iPhone/iPad: tap Safari Share → "Add to Home Screen", open CTWT Inbox from your home screen, and tap "Enable Push".'
       );
       return;
     }
 
     if (!('PushManager' in window) || !('Notification' in window)) {
-      window.alert('Este navegador no soporta Web Push en segundo plano.');
+      window.alert('This browser does not support background Web Push notifications.');
       return;
     }
 
     if (activePushSub) {
       const sendTest = window.confirm(
-        'Push ya está activo en este dispositivo.\n\n¿Enviar una notificación de prueba en 4 segundos? (Acepta y bloquea la pantalla de tu celular para probarla).'
+        'Push notifications are active on this device.\n\nSend a test notification in 4 seconds? (Tap OK and lock your phone screen to test it).'
       );
       if (sendTest) {
         const subJson = activePushSub.toJSON();
@@ -1116,12 +1159,12 @@
     }
 
     pushBtn.disabled = true;
-    pushBtn.textContent = 'Activando...';
+    pushBtn.textContent = 'Enabling...';
 
     try {
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') {
-        window.alert('Debes permitir las notificaciones en el navegador para activar Push.');
+        window.alert('Please allow browser notifications to enable Push.');
         return;
       }
 
@@ -1135,7 +1178,7 @@
       const keyRes = await apiFetch('/crm/push/vapid-public-key');
       const keyData = await keyRes.json();
       if (!keyRes.ok || !keyData.publicKey) {
-        throw new Error('No se pudo obtener la llave VAPID');
+        throw new Error('Could not load VAPID key');
       }
 
       activePushSub = await swRegistration.pushManager.subscribe({
@@ -1150,10 +1193,10 @@
         method: 'POST',
         body: JSON.stringify({ delayMs: 3500, endpoint: activePushSub.endpoint }),
       });
-      window.alert('¡Push activado! Minimiza el navegador o bloquea tu celular ahora: recibirás una notificación de prueba en 3 segundos.');
+      window.alert('Push enabled! Minimize the browser or lock your phone now — you will receive a test notification in 3 seconds.');
     } catch (err) {
       console.error('Push subscribe error:', err);
-      window.alert('No se pudo activar Web Push. Verifica haber ejecutado la tabla SQL en Supabase.');
+      window.alert('Could not enable Web Push. Please verify the push tables were created in Supabase.');
     } finally {
       pushBtn.disabled = false;
       renderPushBtnState();
@@ -1183,6 +1226,127 @@
       selectConversation(targetId);
     }
   };
+
+
+  // --- Password Visibility Toggle & Change Password Modal ---
+  function resetPasswordToggle(inputId) {
+    const input = document.getElementById(inputId);
+    const btn = document.querySelector(`[data-toggle-pwd="${inputId}"]`);
+    if (input) input.type = 'password';
+    if (btn) btn.textContent = 'Show';
+  }
+
+  document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.getAttribute('data-toggle-pwd');
+      const input = targetId ? document.getElementById(targetId) : null;
+      if (!input) return;
+      const makeVisible = input.type === 'password';
+      input.type = makeVisible ? 'text' : 'password';
+      btn.textContent = makeVisible ? 'Hide' : 'Show';
+    });
+  });
+
+  const pwdEls = {
+    openSelfBtn: document.getElementById('change-pwd-btn'),
+    modal: document.getElementById('password-modal'),
+    closeBtn: document.getElementById('close-pwd-modal'),
+    cancelBtn: document.getElementById('cancel-pwd-btn'),
+    title: document.getElementById('pwd-modal-title'),
+    subtitle: document.getElementById('pwd-modal-subtitle'),
+    form: document.getElementById('change-pwd-form'),
+    newInput: document.getElementById('new-password-input'),
+    confirmInput: document.getElementById('confirm-password-input'),
+    status: document.getElementById('pwd-form-status'),
+    submitBtn: document.getElementById('submit-pwd-btn'),
+  };
+
+  let pwdTargetStaff = null;
+
+  function openPasswordModal(staffMember = null) {
+    pwdTargetStaff = staffMember;
+    pwdEls.form?.reset();
+    resetPasswordToggle('new-password-input');
+    resetPasswordToggle('confirm-password-input');
+    if (pwdEls.status) {
+      pwdEls.status.textContent = '';
+      pwdEls.status.classList.remove('error');
+    }
+    if (staffMember) {
+      if (pwdEls.title) pwdEls.title.textContent = 'Reset Staff Password';
+      if (pwdEls.subtitle) {
+        pwdEls.subtitle.textContent = `Set a new password for ${staffMember.full_name} (${staffMember.email}).`;
+      }
+    } else {
+      const me = state.session?.staff;
+      if (pwdEls.title) pwdEls.title.textContent = 'Change My Password';
+      if (pwdEls.subtitle) {
+        pwdEls.subtitle.textContent = me ? `Account: ${me.fullName} (${me.email})` : 'Enter your new account password.';
+      }
+    }
+    pwdEls.modal?.classList.remove('hidden');
+    pwdEls.newInput?.focus();
+  }
+
+  function closePasswordModal() {
+    pwdEls.modal?.classList.add('hidden');
+    pwdEls.form?.reset();
+    resetPasswordToggle('new-password-input');
+    resetPasswordToggle('confirm-password-input');
+    pwdTargetStaff = null;
+  }
+
+  pwdEls.openSelfBtn?.addEventListener('click', () => openPasswordModal(null));
+  pwdEls.closeBtn?.addEventListener('click', closePasswordModal);
+  pwdEls.cancelBtn?.addEventListener('click', closePasswordModal);
+  pwdEls.modal?.addEventListener('click', (e) => {
+    if (e.target === pwdEls.modal) closePasswordModal();
+  });
+
+  pwdEls.form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const newPassword = pwdEls.newInput?.value || '';
+    const confirmPassword = pwdEls.confirmInput?.value || '';
+
+    pwdEls.status?.classList.remove('error');
+    if (newPassword.length < 6) {
+      pwdEls.status?.classList.add('error');
+      if (pwdEls.status) pwdEls.status.textContent = 'Password must be at least 6 characters.';
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      pwdEls.status?.classList.add('error');
+      if (pwdEls.status) pwdEls.status.textContent = 'Passwords do not match.';
+      return;
+    }
+
+    if (pwdEls.submitBtn) pwdEls.submitBtn.disabled = true;
+    if (pwdEls.status) pwdEls.status.textContent = 'Updating password...';
+
+    const endpoint = pwdTargetStaff
+      ? `/crm/admin/staff/${encodeURIComponent(pwdTargetStaff.id)}/password`
+      : '/crm/me/password';
+
+    try {
+      const res = await apiFetch(endpoint, {
+        method: 'POST',
+        body: JSON.stringify({ password: newPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        pwdEls.status?.classList.add('error');
+        if (pwdEls.status) pwdEls.status.textContent = data.error || 'Failed to update password.';
+        return;
+      }
+      if (pwdEls.status) pwdEls.status.textContent = 'Password updated successfully!';
+      setTimeout(() => closePasswordModal(), 700);
+    } catch {
+      pwdEls.status?.classList.add('error');
+      if (pwdEls.status) pwdEls.status.textContent = 'Network error updating password.';
+    } finally {
+      if (pwdEls.submitBtn) pwdEls.submitBtn.disabled = false;
+    }
+  });
 
   init();
 })();
