@@ -124,14 +124,14 @@ whatsappRouter.post('/', verifyMetaSignature, async (req: Request, res: Response
       let metadata: Record<string, unknown> | undefined = undefined;
 
       if (isAudio && audioMedia?.id) {
-        content = '[Nota de voz]';
+        content = '[Voice note]';
         metadata = {
           mediaType: 'audio',
           mediaId: audioMedia.id,
           mimeType: audioMedia.mime_type || 'audio/ogg',
         };
       } else if (isImage && imageMedia?.id) {
-        content = imageCaption ? `[Imagen] ${imageCaption}` : '[Imagen]';
+        content = imageCaption ? `[Image] ${imageCaption}` : '[Image]';
         metadata = {
           mediaType: 'image',
           mediaId: imageMedia.id,
