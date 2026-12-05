@@ -641,10 +641,10 @@ crmRouter.post('/push/subscribe', async (req: CrmRequest, res: Response) => {
   }
 
   try {
-    const staffId = req.staff?.role !== 'api_key' ? req.staff?.id : undefined;
+    const staffId = req.staff?.role !== 'api_key' ? (req.staff?.id ?? undefined) : undefined;
     await savePushSubscription({
       staffUserId: staffId,
-      staffEmail: req.staff?.email,
+      staffEmail: req.staff?.email ?? undefined,
       endpoint: parsed.data.endpoint,
       p256dh: parsed.data.keys.p256dh,
       auth: parsed.data.keys.auth,
@@ -675,7 +675,7 @@ crmRouter.post('/push/unsubscribe', async (req: CrmRequest, res: Response) => {
 crmRouter.post('/push/test', async (req: CrmRequest, res: Response) => {
   const delayMs = Math.min(5000, Math.max(0, Number(req.body?.delayMs) || 0));
   const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint : undefined;
-  const staffId = req.staff?.role !== 'api_key' ? req.staff?.id : undefined;
+  const staffId = req.staff?.role !== 'api_key' ? (req.staff?.id ?? undefined) : undefined;
 
   if (delayMs > 0) {
     setTimeout(() => {
