@@ -129,7 +129,7 @@ export async function saveMessage(
   const result = await _saveMessageInternal(...args);
   const first = args[0] as { conversationId?: string; role?: string; content?: string } | undefined;
   if (first?.role === 'user' && first.conversationId) {
-    notifyInboundMessagePush(first.conversationId, first.content || 'Nuevo mensaje').catch((err) => {
+    notifyInboundMessagePush(first.conversationId, first.content || 'New message').catch((err) => {
       console.error('⚠️ [Push] Inbound notification error:', err);
     });
   }
