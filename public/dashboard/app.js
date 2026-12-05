@@ -1348,5 +1348,246 @@
     }
   });
 
+
+  // --- Outbound Image Attachment & Compression ---
+  const attachEls = {
+    fileInput: document.getElementById('image-file-input'),
+    attachBtn: document.getElementById('attach-image-btn'),
+    previewWrap: document.getElementById('image-attach-preview'),
+    thumb: document.getElementById('image-attach-thumb'),
+    name: document.getElementById('image-attach-name'),
+    meta: document.getElementById('image-attach-meta'),
+    removeBtn: document.getElementById('remove-image-btn'),
+  };
+
+  let pendingImage = null; // { blob, previewUrl, name, mimeType }
+  const defaultReplyPlaceholder = els.replyInput?.getAttribute('placeholder') || 'Type a WhatsApp reply...';
+
+  function formatBytes(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function clearPendingImage() {
+    if (pendingImage?.previewUrl) {
+      URL.revokeObjectURL(pendingImage.previewUrl);
+    }
+    pendingImage = null;
+    if (attachEls.fileInput) attachEls.fileInput.value = '';
+    attachEls.previewWrap?.classList.add('hidden');
+    if (attachEls.thumb) attachEls.thumb.removeAttribute('src');
+    if (els.replyInput) els.replyInput.placeholder = defaultReplyPlaceholder;
+  }
+
+  function prepareWhatsAppImage(file) {
+    return new Promise((resolve, reject) => {
+      if (file.type === 'image/png' && file.size <= 1.5 * 1024 * 1024) {
+        resolve({ blob: file, mimeType: 'image/png' });
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        const maxDim = 1600;
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
+
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas context unavailable'));
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              reject(new Error('Could not encode image'));
+              return;
+            }
+            resolve({ blob, mimeType: 'image/jpeg' });
+          },
+          'image/jpeg',
+          0.85
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('Unsupported image file'));
+      };
+      img.src = objectUrl;
+    });
+  }
+
+  async function selectImageFile(file) {
+    if (!file || !file.type.startsWith('image/')) {
+      window.alert('Please select a valid image file.');
+      return;
+    }
+    try {
+      els.replyStatus.textContent = 'Preparing image...';
+      const { blob, mimeType } = await prepareWhatsAppImage(file);
+      if (blob.size > 5 * 1024 * 1024) {
+        els.replyStatus.textContent = '';
+        window.alert('Image is larger than WhatsApp 5 MB limit. Please pick a smaller image.');
+        return;
+      }
+
+      clearPendingImage();
+      const previewUrl = URL.createObjectURL(blob);
+      const cleanName = file.name || (mimeType === 'image/png' ? 'screenshot.png' : 'photo.jpg');
+      pendingImage = { blob, previewUrl, name: cleanName, mimeType };
+
+      if (attachEls.thumb) attachEls.thumb.src = previewUrl;
+      if (attachEls.name) attachEls.name.textContent = cleanName;
+      if (attachEls.meta) attachEls.meta.textContent = `${formatBytes(blob.size)} • Ready to send`;
+      attachEls.previewWrap?.classList.remove('hidden');
+      if (els.replyInput) {
+        els.replyInput.placeholder = 'Add an optional caption... (Enter or Send to deliver photo)';
+        els.replyInput.focus();
+      }
+      els.replyStatus.textContent = '';
+    } catch {
+      els.replyStatus.textContent = '';
+      window.alert('Could not process this image format. Please try a JPG or PNG photo.');
+    }
+  }
+
+  attachEls.attachBtn?.addEventListener('click', () => {
+    if (state.isSending) return;
+    attachEls.fileInput?.click();
+  });
+
+  attachEls.fileInput?.addEventListener('change', () => {
+    const file = attachEls.fileInput.files?.[0];
+    if (file) selectImageFile(file);
+  });
+
+  attachEls.removeBtn?.addEventListener('click', () => {
+    clearPendingImage();
+  });
+
+  // Soporte para pegar capturas de pantalla con Ctrl+V directo en el chat
+  els.replyInput?.addEventListener('paste', (e) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          selectImageFile(file);
+          break;
+        }
+      }
+    }
+  });
+
+  async function sendPendingImage() {
+    if (!pendingImage || !state.selectedId || state.isSending) return;
+    state.isSending = true;
+    els.sendBtn.disabled = true;
+    if (attachEls.attachBtn) attachEls.attachBtn.disabled = true;
+    els.replyStatus.textContent = 'Uploading photo to WhatsApp...';
+
+    const caption = els.replyInput?.value.trim() || '';
+    const pauseBot = els.pauseBotCheckbox?.checked ? 'true' : 'false';
+
+    try {
+      const token = state.session?.accessToken || '';
+      const sendAttempt = async (bearer) =>
+        fetch(`/crm/conversations/${encodeURIComponent(state.selectedId)}/image?pauseBot=${pauseBot}`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${bearer}`,
+            'Content-Type': pendingImage.mimeType,
+            ...(caption ? { 'X-Image-Caption': encodeURIComponent(caption) } : {}),
+          },
+          body: pendingImage.blob,
+        });
+
+      let res = await sendAttempt(token);
+      if (res.status === 401 && typeof refreshAccessToken === 'function') {
+        const refreshed = await refreshAccessToken();
+        if (refreshed) {
+          res = await sendAttempt(state.session?.accessToken || '');
+        }
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        els.replyStatus.textContent = data.error || 'Failed to send photo';
+        return;
+      }
+
+      if (data.mediaId) {
+        const cachedCopyUrl = URL.createObjectURL(pendingImage.blob);
+        imageBlobCache.set(data.mediaId, cachedCopyUrl);
+      }
+
+      clearPendingImage();
+      if (els.replyInput) els.replyInput.value = '';
+      els.replyStatus.textContent = `Photo sent as ${data.sentBy?.staffName || 'Staff'}`;
+      await fetchMessages(state.selectedId, true);
+      await fetchConversations();
+    } catch {
+      els.replyStatus.textContent = 'Network error sending photo';
+    } finally {
+      state.isSending = false;
+      els.sendBtn.disabled = false;
+      if (attachEls.attachBtn) attachEls.attachBtn.disabled = false;
+    }
+  }
+
+  // Interceptar envío del formulario cuando hay una imagen adjunta (incluso sin texto)
+  els.replyForm?.addEventListener(
+    'submit',
+    (e) => {
+      if (!pendingImage) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      sendPendingImage();
+    },
+    true
+  );
+
+  els.replyInput?.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && pendingImage) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sendPendingImage();
+      }
+    },
+    true
+  );
+
+  const _prevSelectConvForImg = selectConversation;
+  selectConversation = async function (conversationId) {
+    if (conversationId !== state.selectedId) {
+      clearPendingImage();
+    }
+    return _prevSelectConvForImg(conversationId);
+  };
+
   init();
 })();
