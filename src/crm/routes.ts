@@ -997,3 +997,216 @@ crmRouter.post(
     }
   }
 );
+
+// --- Outbound WhatsApp PDF Document Upload & Send ---
+
+crmRouter.post(
+  '/conversations/:id/document',
+  expressRaw({ type: ['application/pdf', 'application/octet-stream'], limit: '20mb' }),
+  async (req: CrmRequest, res: Response) => {
+    const conversationId = String(req.params.id || '').trim();
+    if (!conversationId) {
+      res.status(400).json({ error: 'Conversation ID is required' });
+      return;
+    }
+
+    const docBuffer = Buffer.isBuffer(req.body) ? req.body : null;
+    if (!docBuffer || docBuffer.length === 0) {
+      res.status(400).json({ error: 'PDF file payload is required' });
+      return;
+    }
+
+    if (docBuffer.length > 20 * 1024 * 1024) {
+      res.status(400).json({ error: 'PDF must be smaller than 20 MB' });
+      return;
+    }
+
+    let rawFilename = 'Document.pdf';
+    const rawNameHeader = String(req.headers['x-document-filename'] || '');
+    if (rawNameHeader) {
+      try {
+        rawFilename = decodeURIComponent(rawNameHeader);
+      } catch {
+        rawFilename = rawNameHeader;
+      }
+    }
+    let safeFilename = rawFilename
+      .replace(/[\r\n"\\/<>|:*?]+/g, '_')
+      .trim()
+      .slice(0, 120);
+    if (!safeFilename) safeFilename = 'Document.pdf';
+    if (!safeFilename.toLowerCase().endsWith('.pdf')) {
+      safeFilename += '.pdf';
+    }
+
+    let caption = '';
+    const rawCaptionHeader = String(req.headers['x-document-caption'] || '');
+    if (rawCaptionHeader) {
+      try {
+        caption = decodeURIComponent(rawCaptionHeader).trim().slice(0, 1024);
+      } catch {
+        caption = rawCaptionHeader.trim().slice(0, 1024);
+      }
+    }
+
+    const pauseBot = String(req.query.pauseBot ?? req.headers['x-pause-bot'] ?? 'true') !== 'false';
+
+    const token =
+      process.env.WHATSAPP_ACCESS_TOKEN ||
+      process.env.WHATSAPP_ACCESS_TOKEN ||
+      process.env.WHATSAPP_TOKEN ||
+      '';
+    const phoneNumberId =
+      process.env.WHATSAPP_PHONE_NUMBER_ID ||
+      process.env.WHATSAPP_PHONE_NUMBER_ID ||
+      process.env.PHONE_NUMBER_ID ||
+      '';
+
+    if (!token || !phoneNumberId) {
+      res.status(500).json({ error: 'WhatsApp credentials (token or phone number ID) are missing on server' });
+      return;
+    }
+
+    try {
+      const { data: conversation, error: convError } = await supabase
+        .from('conversations')
+        .select('id, wa_user_id, customer_name, mode')
+        .eq('id', conversationId)
+        .maybeSingle();
+
+      if (convError || !conversation) {
+        res.status(404).json({ error: 'Conversation not found' });
+        return;
+      }
+
+      // 1. Subir PDF a WhatsApp Cloud API (/media)
+      const boundary = `----CTWTDoc${crypto.randomUUID().replace(/-/g, '')}`;
+      const pre = Buffer.from(
+        `--${boundary}\r\n` +
+          `Content-Disposition: form-data; name="messaging_product"\r\n\r\nwhatsapp\r\n` +
+          `--${boundary}\r\n` +
+          `Content-Disposition: form-data; name="type"\r\n\r\napplication/pdf\r\n` +
+          `--${boundary}\r\n` +
+          `Content-Disposition: form-data; name="file"; filename="${safeFilename}"\r\n` +
+          `Content-Type: application/pdf\r\n\r\n`,
+        'utf8'
+      );
+      const post = Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8');
+      const multipartBody = Buffer.concat([pre, docBuffer, post]);
+
+      const uploadRes = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/media`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': `multipart/form-data; boundary=${boundary}`,
+          },
+          body: Uint8Array.from(multipartBody),
+        }
+      );
+
+      const uploadJson: any = await uploadRes.json().catch(() => ({}));
+      const uploadedMediaId = uploadJson?.id ? String(uploadJson.id) : '';
+      if (!uploadRes.ok || !uploadedMediaId) {
+        console.error('❌ [WhatsApp PDF Upload Error]:', uploadJson);
+        res.status(502).json({
+          error: uploadJson?.error?.message || 'Failed to upload PDF to WhatsApp Cloud API',
+        });
+        return;
+      }
+
+      // 2. Enviar mensaje tipo document conservando el nombre de archivo real
+      const sendRes = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: conversation.wa_user_id,
+            type: 'document',
+            document: {
+              id: uploadedMediaId,
+              filename: safeFilename,
+              ...(caption ? { caption } : {}),
+            },
+          }),
+        }
+      );
+
+      const sendJson: any = await sendRes.json().catch(() => ({}));
+      if (!sendRes.ok) {
+        console.error('❌ [WhatsApp Send PDF Error]:', sendJson);
+        res.status(502).json({
+          error: sendJson?.error?.message || 'Failed to send PDF document on WhatsApp',
+        });
+        return;
+      }
+
+      const waMessageId = sendJson?.messages?.[0]?.id ?? undefined;
+      const agentName = req.staff?.fullName || 'CTWT Staff';
+      const agentId = req.staff?.id ?? null;
+      const summaryText = caption
+        ? `[PDF: ${safeFilename}] ${caption}`
+        : `[PDF: ${safeFilename}]`;
+
+      // 3. Persistir en messages con metadata de documento
+      await saveMessage({
+        conversationId: conversation.id,
+        role: 'staff',
+        content: summaryText,
+        whatsappMessageId: waMessageId,
+        staffUserId: agentId,
+        staffName: agentName,
+        deliveryStatus: 'sent',
+        metadata: {
+          mediaType: 'document',
+          mediaId: uploadedMediaId,
+          mimeType: 'application/pdf',
+          filename: safeFilename,
+          caption: caption || undefined,
+        },
+      });
+
+      if (pauseBot) {
+        await supabase
+          .from('conversations')
+          .update({
+            mode: 'human',
+            assigned_staff_id: agentId,
+            assigned_staff_name: agentName,
+          })
+          .eq('id', conversation.id);
+      }
+
+      syncCustomerOnMessage({
+        waUserId: conversation.wa_user_id,
+        customerName: conversation.customer_name ?? undefined,
+        sender: 'staff',
+        messageBody: summaryText,
+        mode: pauseBot ? 'human' : (conversation.mode as 'bot' | 'human'),
+      }).catch(() => {});
+
+      res.json({
+        sent: true,
+        conversationId: conversation.id,
+        mediaId: uploadedMediaId,
+        filename: safeFilename,
+        waMessageId: waMessageId ?? null,
+        sentBy: {
+          staffUserId: agentId,
+          staffName: agentName,
+          role: req.staff?.role ?? 'agent',
+        },
+      });
+    } catch (err) {
+      console.error('❌ [POST /crm/conversations/:id/document] Error:', err);
+      res.status(500).json({ error: 'Internal server error while sending PDF' });
+    }
+  }
+);
