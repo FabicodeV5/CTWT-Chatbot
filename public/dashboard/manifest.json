@@ -1,0 +1,22 @@
+{
+  "name": "CTWT Inc. — Shared WhatsApp Inbox",
+  "short_name": "CTWT Inbox",
+  "description": "C.T. Williams Technologies Inc. — Shaping The Future Today",
+  "start_url": "/dashboard/",
+  "scope": "/dashboard/",
+  "display": "standalone",
+  "background_color": "#363b3e",
+  "theme_color": "#363b3e",
+  "icons": [
+    {
+      "src": "/dashboard/logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/dashboard/logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
