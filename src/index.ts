@@ -15,6 +15,8 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       "media-src": ["'self'", "blob:"],
+      "worker-src": ["'self'"],
+      "manifest-src": ["'self'"],
       "img-src": ["'self'", "data:", "blob:"],
     },
   },
