@@ -2594,3 +2594,117 @@
 
     init();
 })();
+
+
+// --- Sales by Advisor Date Filter & CSV Export ---
+(function () {
+  var currentSalesRange = "today";
+
+  function getRangeStart(rangeKey) {
+    var now = new Date();
+    if (rangeKey === "all") return null;
+    if (rangeKey === "today") {
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    }
+    if (rangeKey === "week") {
+      var day = now.getDay();
+      var diff = day === 0 ? 6 : day - 1;
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff).getTime();
+    }
+    if (rangeKey === "month") {
+      return new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    }
+    return null;
+  }
+
+  function filterSalesRows(rows, rangeKey) {
+    var startTs = getRangeStart(rangeKey);
+    if (!Array.isArray(rows) || !startTs) return Array.isArray(rows) ? rows : [];
+    return rows.filter(function (row) {
+      var rawDate =
+        (row && (row.created_at || row.createdAt || row.date || row.sold_at || row.timestamp)) || null;
+      if (!rawDate) return true;
+      var ts = typeof rawDate === "number" ? rawDate : Date.parse(rawDate);
+      return Number.isNaN(ts) ? true : ts >= startTs;
+    });
+  }
+
+  function toCsvCell(val) {
+    var str = val === null || val === undefined ? "" : String(val);
+    if (/[",\n\r]/.test(str)) {
+      return '"' + str.replace(/"/g, '""') + '"';
+    }
+    return str;
+  }
+
+  function exportSalesByAdvisorCsv() {
+    var sourceRows = window.__lastSalesByAdvisorRows;
+    var lines = [];
+
+    if (Array.isArray(sourceRows) && sourceRows.length > 0) {
+      var filtered = filterSalesRows(sourceRows, currentSalesRange);
+      var headers = Object.keys(filtered[0] || sourceRows[0]);
+      lines.push(headers.map(toCsvCell).join(","));
+      filtered.forEach(function (r) {
+        lines.push(headers.map(function (h) { return toCsvCell(r[h]); }).join(","));
+      });
+    } else {
+      var container =
+        document.querySelector('[id*="sales-by-advisor"], [id*="advisor-sales"], [data-panel*="sales"]');
+      var table = container ? container.querySelector("table") : document.querySelector("table");
+      if (table) {
+        table.querySelectorAll("tr").forEach(function (tr) {
+          var cells = Array.from(tr.querySelectorAll("th, td")).map(function (td) {
+            return toCsvCell(td.innerText.trim());
+          });
+          if (cells.length) lines.push(cells.join(","));
+        });
+      }
+    }
+
+    if (!lines.length) {
+      lines.push(["Range", "Status"].map(toCsvCell).join(","));
+      lines.push([currentSalesRange, "No sales data available"].map(toCsvCell).join(","));
+    }
+
+    var blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = "sales-by-advisor-" + currentSalesRange + ".csv";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  function bindSalesControls() {
+    document.querySelectorAll("[data-sales-range]").forEach(function (btn) {
+      if (btn.dataset.salesBound) return;
+      btn.dataset.salesBound = "1";
+      btn.addEventListener("click", function () {
+        currentSalesRange = btn.getAttribute("data-sales-range") || "all";
+        window.__salesByAdvisorRange = currentSalesRange;
+        document.querySelectorAll("[data-sales-range]").forEach(function (b) {
+          b.classList.toggle("active", b === btn);
+        });
+        document.dispatchEvent(
+          new CustomEvent("sales:range-change", { detail: { range: currentSalesRange } })
+        );
+      });
+    });
+
+    var exportBtn = document.getElementById("export-sales-csv-btn");
+    if (exportBtn && !exportBtn.dataset.exportBound) {
+      exportBtn.dataset.exportBound = "1";
+      exportBtn.addEventListener("click", exportSalesByAdvisorCsv);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindSalesControls);
+  } else {
+    bindSalesControls();
+  }
+  setInterval(bindSalesControls, 1500);
+})();
