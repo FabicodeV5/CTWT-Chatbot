@@ -11,8 +11,8 @@
   <link rel="apple-touch-icon" href="/dashboard/logo.png" />
   <link rel="manifest" href="/dashboard/manifest.json" />
   <link rel="icon" type="image/png" href="/dashboard/logo.png" />
-  <link rel="stylesheet" href="/dashboard/styles.css?v=11" />
-  <script src="/dashboard/app.js?v=11" defer></script>
+  <link rel="stylesheet" href="/dashboard/styles.css?v=12" />
+  <script src="/dashboard/app.js?v=12" defer></script>
 </head>
 <body>
   <section id="login-view" class="login-view">
@@ -104,6 +104,14 @@
               </label>
               <span id="reply-status" class="reply-status"></span>
             </div>
+            <div id="doc-attach-preview" class="doc-attach-preview hidden">
+              <div class="doc-attach-badge">PDF</div>
+              <div class="image-attach-info">
+                <strong id="doc-attach-name">Quote.pdf</strong>
+                <span id="doc-attach-meta">Ready to send</span>
+              </div>
+              <button id="remove-doc-btn" type="button" class="btn-xs">✕ Remove</button>
+            </div>
             <div id="image-attach-preview" class="image-attach-preview hidden">
               <img id="image-attach-thumb" src="" alt="Selected attachment" class="image-attach-thumb" />
               <div class="image-attach-info">
@@ -115,6 +123,8 @@
             <div class="reply-input-row">
               <input id="image-file-input" type="file" accept="image/*" class="hidden" />
               <button id="attach-image-btn" type="button" class="btn-attach" title="Send a photo or screenshot">📷 Photo</button>
+              <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" class="hidden" />
+              <button id="attach-pdf-btn" type="button" class="btn-attach" title="Send a PDF quote or invoice">📄 PDF</button>
               <textarea id="reply-input" rows="2" placeholder="Type a WhatsApp reply... (Enter to send, Shift+Enter for new line)"></textarea>
               <button id="send-btn" type="submit" class="btn-primary">Send</button>
             </div>
