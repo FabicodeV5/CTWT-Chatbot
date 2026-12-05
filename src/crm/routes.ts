@@ -485,15 +485,20 @@ crmRouter.get('/admin/sales-summary', async (req: CrmRequest, res: Response) => 
   try {
     const range = String(req.query.range || 'all').toLowerCase();
     let startIso: string | null = null;
-    const now = new Date();
+    const GUYANA_OFFSET_MS = 4 * 60 * 60 * 1000; // America/Guyana (UTC-4)
+    const guyanaNow = new Date(Date.now() - GUYANA_OFFSET_MS);
+    const y = guyanaNow.getUTCFullYear();
+    const m = guyanaNow.getUTCMonth();
+    const d = guyanaNow.getUTCDate();
+
     if (range === 'today') {
-      startIso = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+      startIso = new Date(Date.UTC(y, m, d) + GUYANA_OFFSET_MS).toISOString();
     } else if (range === 'week') {
-      const day = now.getDay();
+      const day = guyanaNow.getUTCDay();
       const diff = day === 0 ? 6 : day - 1;
-      startIso = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff).toISOString();
+      startIso = new Date(Date.UTC(y, m, d - diff) + GUYANA_OFFSET_MS).toISOString();
     } else if (range === 'month') {
-      startIso = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+      startIso = new Date(Date.UTC(y, m, 1) + GUYANA_OFFSET_MS).toISOString();
     }
 
     let salesQuery = supabase
