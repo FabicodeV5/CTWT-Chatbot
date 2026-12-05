@@ -1,17 +1,20 @@
 :root {
-  --bg: #f1f5f9;
+  --bg: #f4f4f4;
   --surface: #ffffff;
-  --border: #e2e8f0;
-  --text: #0f172a;
-  --muted: #64748b;
-  --primary: #0f766e;
-  --primary-hover: #115e59;
-  --bot-bg: #eef2ff;
-  --bot-border: #c7d2fe;
-  --staff-bg: #dcfce7;
-  --staff-border: #86efac;
+  --border: #e3e5e7;
+  --text: #333333;
+  --muted: #666666;
+  --topbar-bg: #363b3e;
+  --topbar-surface: #50575b;
+  --primary: #e74c3c;
+  --primary-hover: #c0392b;
+  --primary-soft: #fdf2f2;
+  --bot-bg: #f1f3f5;
+  --bot-border: #ced0d2;
+  --staff-bg: #fef2f2;
+  --staff-border: #f5c6cb;
   --customer-bg: #ffffff;
-  --danger: #dc2626;
+  --danger: #c0392b;
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; }
@@ -33,7 +36,7 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Ro
 .btn-ghost { background: transparent; color: #e2e8f0; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
 .btn-ghost:hover { background: rgba(255, 255, 255, 0.1); }
 .app-shell { display: flex; flex-direction: column; height: 100vh; }
-.topbar { height: 56px; background: #0f172a; color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; flex-shrink: 0; }
+.topbar { height: 56px; background: var(--topbar-bg); color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; flex-shrink: 0; }
 .topbar-left, .topbar-right { display: flex; align-items: center; gap: 12px; }
 .brand-pill { font-weight: 700; font-size: 15px; }
 .sync-status { font-size: 12px; color: #86efac; }
@@ -48,7 +51,7 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Ro
 .conversation-list { flex: 1; overflow-y: auto; }
 .conv-item { padding: 12px 14px; border-bottom: 1px solid #f1f5f9; cursor: pointer; transition: background 0.12s; }
 .conv-item:hover { background: #f8fafc; }
-.conv-item.active { background: #f0fdfa; border-left: 3px solid var(--primary); }
+.conv-item.active { background: var(--primary-soft); border-left: 3px solid var(--primary); }
 .conv-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .conv-name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .conv-time { font-size: 11px; color: var(--muted); flex-shrink: 0; }
@@ -127,16 +130,29 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Ro
 .modal-grid .field-full { grid-column: 1 / -1; }
 .modal-grid label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
 .modal-grid input, .modal-grid select { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: #fff; }
-.sale-total-box { padding: 9px 10px; border-radius: 8px; background: #f0fdfa; border: 1px solid #99f6e4; color: #0f766e; font-weight: 700; font-size: 14px; }
+.sale-total-box { padding: 9px 10px; border-radius: 8px; background: var(--primary-soft); border: 1px solid #f5c6cb; color: var(--primary); font-weight: 700; font-size: 14px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 
 .audio-msg-wrap { display: flex; align-items: center; gap: 8px; min-width: 220px; }
 .wa-audio-player { width: 250px; max-width: 100%; height: 36px; }
-.btn-audio-load { background: #0f766e; color: #fff; border: none; border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
-.btn-audio-load:hover { background: #115e59; }
+.btn-audio-load { background: var(--primary); color: #fff; border: none; border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.btn-audio-load:hover { background: var(--primary-hover); }
 .btn-audio-load:disabled { opacity: 0.65; cursor: wait; }
 
 .image-msg-wrap { display: flex; flex-direction: column; gap: 6px; }
 .wa-image-preview { max-width: 260px; max-height: 280px; border-radius: 8px; display: block; object-fit: cover; cursor: zoom-in; border: 1px solid var(--border); }
 .wa-image-caption { font-size: 13px; color: var(--text); }
 .wa-image-loading { font-size: 12px; color: var(--muted); padding: 6px 2px; }
+
+/* --- CTWT Corporate Branding --- */
+.login-view { background: linear-gradient(135deg, #363b3e 0%, #50575b 100%); }
+.login-card { border-top: 4px solid var(--primary); }
+.login-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 14px; }
+.login-logo { height: 48px; width: auto; object-fit: contain; }
+.login-slogan { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--primary); }
+.topbar { border-bottom: 3px solid var(--primary); height: 60px; }
+.brand-lockup { display: flex; align-items: center; gap: 10px; }
+.topbar-logo { height: 34px; width: auto; background: #ffffff; padding: 3px 6px; border-radius: 6px; object-fit: contain; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.15; }
+.brand-slogan { font-size: 10px; color: #ced0d2; letter-spacing: 0.04em; }
+.chat-panel { background: #eceeef; }
