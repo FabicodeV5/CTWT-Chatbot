@@ -127,7 +127,13 @@
               <button id="attach-image-btn" type="button" class="btn-attach" title="Send a photo or screenshot">📷 Photo</button>
               <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" class="hidden" />
               <button id="attach-pdf-btn" type="button" class="btn-attach" title="Send a PDF quote or invoice">📄 PDF</button>
-              <textarea id="reply-input" rows="2" placeholder="Type a WhatsApp reply... (Enter to send, Shift+Enter for new line)"></textarea>
+              <div class="quick-replies-bar" id="quick-replies-bar" role="region" aria-label="Quick replies">
+  <button type="button" class="quick-reply-btn" data-qr-key="hours">🕒 Horarios</button>
+  <button type="button" class="quick-reply-btn" data-qr-key="payment">💳 Cuentas / MMG</button>
+  <button type="button" class="quick-reply-btn" data-qr-key="mandela">📍 Mandela Ave</button>
+  <button type="button" class="quick-reply-btn" data-qr-key="giftland">🏬 Giftland Mall</button>
+</div>
+<textarea id="reply-input" rows="2" placeholder="Type a WhatsApp reply... (Enter to send, Shift+Enter for new line)"></textarea>
               <button id="send-btn" type="submit" class="btn-primary">Send</button>
             </div>
           </form>

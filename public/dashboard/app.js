@@ -2778,3 +2778,71 @@
     if (typeof loadAdminData === "function") loadAdminData();
   });
 })();
+
+
+// --- Advisor Quick Replies (Hours, Bank/MMG, Mandela Ave, Giftland Mall) ---
+(function () {
+  var QUICK_REPLIES = {
+    hours:
+      "🕒 *Business Hours — C.T. Williams Technologies Inc.*\n" +
+      "Monday – Saturday: 8:30 AM – 5:00 PM\n" +
+      "Sunday: Closed\n" +
+      "Locations: Lot 4 Mandela Ave & Giftland Mall, Georgetown.",
+    payment:
+      "💳 *Payment Options — C.T. Williams Technologies Inc.*\n" +
+      "• *MMG (Mobile Money Guyana):* Available upon request / confirm merchant details with your advisor.\n" +
+      "• *Bank Transfer / Deposit:* Available in GYD — please share your payment receipt/screenshot here so we can confirm your order.\n" +
+      "• *In-Store:* Cash, card, or MMG at Mandela Ave or Giftland Mall.",
+    mandela:
+      "📍 *Mandela Ave Branch — C.T. Williams Technologies Inc.*\n" +
+      "Address: Lot 4 Mandela Avenue, Georgetown, Guyana.\n" +
+      "Visit us during store hours for sales, quotes, and support.",
+    giftland:
+      "🏬 *Giftland Mall Branch — C.T. Williams Technologies Inc.*\n" +
+      "Address: Giftland Mall, Liliendaal / Railway Embankment, East Coast Demerara, Guyana.\n" +
+      "Stop by our store counter for product availability, quotes, and assistance."
+  };
+
+  function getReplyInput() {
+    return (
+      document.getElementById("reply-input") ||
+      document.querySelector('textarea[id*="reply"], input[id*="reply"], textarea')
+    );
+  }
+
+  function insertQuickReply(key) {
+    var text = QUICK_REPLIES[key];
+    if (!text) return;
+    var input = getReplyInput();
+    if (!input) return;
+
+    var start = typeof input.selectionStart === "number" ? input.selectionStart : input.value.length;
+    var end = typeof input.selectionEnd === "number" ? input.selectionEnd : input.value.length;
+    var before = input.value.slice(0, start);
+    var after = input.value.slice(end);
+    var sepBefore = before && !before.endsWith("\n") ? "\n" : "";
+
+    input.value = before + sepBefore + text + after;
+    input.focus();
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function bindQuickReplies() {
+    document.querySelectorAll("[data-qr-key]").forEach(function (btn) {
+      if (btn.dataset.qrBound) return;
+      btn.dataset.qrBound = "1";
+      btn.addEventListener("click", function () {
+        var key = btn.getAttribute("data-qr-key");
+        insertQuickReply(key);
+      });
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindQuickReplies);
+  } else {
+    bindQuickReplies();
+  }
+  setInterval(bindQuickReplies, 1500);
+})();
