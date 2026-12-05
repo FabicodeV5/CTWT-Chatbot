@@ -6,9 +6,9 @@
   --muted: #666666;
   --topbar-bg: #363b3e;
   --topbar-surface: #50575b;
-  --primary: #e74c3c;
-  --primary-hover: #c0392b;
-  --primary-soft: #fdf2f2;
+  --primary: #1e40af;
+  --primary-hover: #1e3a8a;
+  --primary-soft: #eff6ff;
   --bot-bg: #f1f3f5;
   --bot-border: #ced0d2;
   --staff-bg: #fef2f2;
@@ -130,7 +130,7 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Ro
 .modal-grid .field-full { grid-column: 1 / -1; }
 .modal-grid label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
 .modal-grid input, .modal-grid select { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: #fff; }
-.sale-total-box { padding: 9px 10px; border-radius: 8px; background: var(--primary-soft); border: 1px solid #f5c6cb; color: var(--primary); font-weight: 700; font-size: 14px; }
+.sale-total-box { padding: 9px 10px; border-radius: 8px; background: var(--primary-soft); border: 1px solid #bfdbfe; color: var(--primary); font-weight: 700; font-size: 14px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 
 .audio-msg-wrap { display: flex; align-items: center; gap: 8px; min-width: 220px; }
@@ -147,12 +147,13 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Ro
 /* --- CTWT Corporate Branding --- */
 .login-view { background: linear-gradient(135deg, #363b3e 0%, #50575b 100%); }
 .login-card { border-top: 4px solid var(--primary); }
-.login-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 14px; }
-.login-logo { height: 48px; width: auto; object-fit: contain; }
-.login-slogan { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--primary); }
-.topbar { border-bottom: 3px solid var(--primary); height: 60px; }
-.brand-lockup { display: flex; align-items: center; gap: 10px; }
-.topbar-logo { height: 34px; width: auto; background: #ffffff; padding: 3px 6px; border-radius: 6px; object-fit: contain; }
+.login-brand { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; margin-bottom: 16px; width: 100%; }
+.login-logo { height: 88px; max-width: 100%; width: auto; object-fit: contain; }
+.login-slogan { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--primary); }
+.login-card h1, .login-card > p, .login-card > .subtitle { text-align: center; }
+.topbar { border-bottom: 3px solid var(--primary); height: 68px; }
+.brand-lockup { display: flex; align-items: center; gap: 12px; }
+.topbar-logo { height: 48px; width: auto; background: transparent; padding: 0; border-radius: 0; object-fit: contain; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
-.brand-slogan { font-size: 10px; color: #ced0d2; letter-spacing: 0.04em; }
+.brand-slogan { font-size: 11px; color: #ced0d2; letter-spacing: 0.04em; }
 .chat-panel { background: #eceeef; }
