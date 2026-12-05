@@ -2705,8 +2705,7 @@
       lines.push(["Sin datos", "0", "GYD 0", rangeLabel].map(toCsvCell).join(","));
     }
 
-    var blob = new Blob([lines.join("
-")], { type: "text/csv;charset=utf-8;" });
+    var blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
     var url = URL.createObjectURL(blob);
     var link = document.createElement("a");
     link.href = url;
