@@ -107,7 +107,7 @@ async function _saveMessageInternal(params: {
 export async function getRecentMessages(conversationId: string, limit = 12) {
   const { data, error } = await supabase
     .from('messages')
-    .select('sender, body, staff_name')
+    .select('sender, body, staff_name, created_at')
     .eq('conversation_id', conversationId)
     .in('sender', ['customer', 'bot', 'staff'])
     .order('created_at', { ascending: false })
@@ -120,6 +120,7 @@ export async function getRecentMessages(conversationId: string, limit = 12) {
     content: row.sender === 'staff' && row.staff_name
       ? `[Advisor ${row.staff_name}]: ${row.body}`
       : row.body,
+    createdAt: row.created_at,
   }));
 }
 

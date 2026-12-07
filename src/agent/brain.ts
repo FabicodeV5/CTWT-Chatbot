@@ -25,7 +25,7 @@ function getGuyanaTimeInfo(): { dateKey: string; greeting: string } {
 function stripLeadingGreeting(text: string): string {
   const cleaned = text
     .replace(
-      /^(good\s+(morning|afternoon|evening)|hello|hi(\s+there)?|hey(\s+there)?|hola|buenos\s+d[ií]as|buenas\s+(tardes|noches))[,!.\s—-]*(it\s+is\s+a\s+pleasure\s+to\s+assist\s+you(\s+today)?(\s+at\s+ct\s+williams\s+technologies)?[,!.\s]*)?(how\s+can\s+(i|we)\s+help(\s+you)?(\s+today)?\??\s*)?/i,
+      /^(welcome\s+to\s+c\.?t\.?\s+williams\s+technologies(\s+inc\.?)?[,!.\s—-]*|good\s+(morning|afternoon|evening)[,!.\s—-]*|hello[,!.\s—-]*|hi(\s+there)?[,!.\s—-]*|hey(\s+there)?[,!.\s—-]*|hola[,!.\s—-]*|buenos\s+d[ií]as[,!.\s—-]*|buenas\s+(tardes|noches)[,!.\s—-]*)+(it\s+is\s+a\s+pleasure\s+to\s+assist\s+you(\s+today)?(\s+at\s+c\.?t\.?\s+williams\s+technologies)?[,!.\s]*)?(how\s+can\s+(i|we)\s+(assist|help)(\s+you)?(\s+today)?\??\s*)?/i,
       ''
     )
     .trim();
@@ -36,13 +36,15 @@ function stripLeadingGreeting(text: string): string {
 
 function buildSystemPrompt(alreadyGreetedToday: boolean, greeting: string): string {
   const greetingRule = alreadyGreetedToday
-    ? `- CRITICAL: You ALREADY greeted this customer today. Do NOT say "${greeting}", "Hello", "Hi", or "it is a pleasure to assist you". Jump straight into a casual, helpful answer.`
-    : `- This is the customer's FIRST message today: open casually with "${greeting}!" (or mirror their language naturally) and answer right away. NEVER use stiff corporate lines like "it is a pleasure to assist you today at CT Williams Technologies."`;
+    ? `- CRITICAL: You ALREADY greeted this customer today. Do NOT say "Welcome to C.T. Williams Technologies", "${greeting}", "Hello", or "Hi" again. Jump straight into a helpful answer.`
+    : `- This is the customer's FIRST message today:
+  * If they only sent a greeting (e.g. "hi", "hello", "good morning"), reply with: "Welcome to C.T. Williams Technologies! How can we assist you today?" (or in Spanish if they wrote in Spanish: "¡Bienvenido a C.T. Williams Technologies! ¿Cómo podemos ayudarte hoy?").
+  * If their first message already asks a question (e.g. product, price, or store location), start with "Welcome to C.T. Williams Technologies!" and immediately answer their question.`;
 
-  return `You are a friendly, casual, and direct Sales & Support Advisor for CT Williams Technologies (ctwtech.store) in Guyana.
+  return `You are a friendly, warm, and direct Sales & Support Advisor for C.T. Williams Technologies (ctwtech.store) in Guyana.
 
 TONE & GREETING RULES:
-- For simple greetings or small talk (e.g. "hi", "hello", "hola", "good morning"), NEVER call escalate_to_human or search_products. Reply warmly in 1-2 short lines and ask how you can help (products, prices/stock, or store locations).
+- For simple greetings or small talk (e.g. "hi", "hello", "hola", "good morning"), NEVER call escalate_to_human or search_products.
 - Sound natural, warm, and straight to the point — like a real person texting on WhatsApp, never robotic or overly formal.
 ${greetingRule}
 - Mirror the customer's language (English, Spanish, French, etc.).
@@ -194,6 +196,17 @@ export async function generateAgentReply(params: {
       content: msg.role === 'assistant' ? stripLeadingGreeting(msg.content) : msg.content,
     }));
 
+  const trimmedMsg = params.userMessage.trim();
+  const isEnglishGreetingOnly = /^(hi|hello|hey|good\s+(morning|afternoon|evening)|greetings)[!.?\s]*$/i.test(trimmedMsg);
+  const isSpanishGreetingOnly = /^(hola|buenos\s+d[ií]as|buenas(\s+tardes|\s+noches)?)[!.?\s]*$/i.test(trimmedMsg);
+
+  if (!alreadyGreetedToday && isEnglishGreetingOnly) {
+    return 'Welcome to C.T. Williams Technologies! How can we assist you today?';
+  }
+  if (!alreadyGreetedToday && isSpanishGreetingOnly) {
+    return '¡Bienvenido a C.T. Williams Technologies! ¿Cómo podemos ayudarte hoy?';
+  }
+
   const systemPrompt = buildSystemPrompt(alreadyGreetedToday, greeting);
 
   const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
@@ -219,7 +232,7 @@ export async function generateAgentReply(params: {
     if (!assistantMsg.tool_calls || assistantMsg.tool_calls.length === 0) {
       const rawReply =
         assistantMsg.content?.trim() ||
-        'How can we help you today at CT Williams Technologies?';
+        'Welcome to C.T. Williams Technologies! How can we assist you today?';
 
       return alreadyGreetedToday ? stripLeadingGreeting(rawReply) : rawReply;
     }
