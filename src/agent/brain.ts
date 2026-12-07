@@ -1,6 +1,10 @@
 import OpenAI from 'openai';
 import { env } from '../config/env.js';
 import { searchProducts, getStorePolicies, escalateToHuman } from './tools.js';
+import { supabase } from '../db/supabase.js';
+import { saveMessage } from './memory.js';
+import { buildOfficialQuotePdf } from './quote-pdf.js';
+import { sendWhatsAppDocument } from '../whatsapp/client.js';
 
 function toGuyanaDateKey(timestampMs: number): string {
   const guyanaDate = new Date(timestampMs - 4 * 60 * 60 * 1000);
@@ -76,7 +80,11 @@ CRITICAL GROUNDING RULES (ZERO HALLUCINATION):
    - If available = "untracked_confirm_in_store": mention live stock needs a quick confirmation with a store advisor and offer to arrange that.
 4. Always include the direct product URL (https://ctwtech.store/products/...) as a plain URL — never as a Markdown link [text](url).
 5. WhatsApp formatting: use single asterisks for *bold* (never **double asterisks**), simple hyphens for bullets, NO markdown tables, and NO markdown links.
-6. Escalate to a human advisor (using escalate_to_human) ONLY when ALL of the following are true:
+6. OFFICIAL PDF QUOTATIONS (create_quotation):
+   - Whenever a customer asks for a quotation / formal quote / proforma for catalog products, FIRST call search_products to verify exact product names and GYD prices (NEVER invent prices).
+   - Once you know the product(s) and quantity, call create_quotation to generate and send the official C.T. Williams Technologies Inc. PDF directly to their WhatsApp.
+   - Only escalate to a human advisor if they ask for special bulk/B2B wholesale discounts or custom on-site installation labor quotes.
+7. Escalate to a human advisor (using escalate_to_human) ONLY when ALL of the following are true:
   - The need falls into one of these exact cases: bulk/B2B pricing, on-site CCTV or network installation surveys, order complaints or refunds, live confirmation of untracked stock when requested, or the customer explicitly asks for a human/advisor.
   - Do NOT escalate on greetings, thanks, short replies ("ok", "yes", "thanks"), store addresses, product searches, or general policy/hours/warranty questions. If a request is unclear, ask 1 short clarifying question instead of escalating.`;
 }
@@ -122,6 +130,49 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
             description: 'Optional topic keyword like delivery, warranty, hours, payment.',
           },
         },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'create_quotation',
+      description:
+        'Generate an official C.T. Williams Technologies Inc. PDF quotation and send it directly to the customer on WhatsApp. ALWAYS call search_products first so every item name and unitPrice is verified from the catalog.',
+      parameters: {
+        type: 'object',
+        properties: {
+          customerName: {
+            type: 'string',
+            description: 'Customer full name (optional; defaults to their WhatsApp profile name).',
+          },
+          customerCompany: {
+            type: 'string',
+            description: 'Optional company or business name if provided by the customer.',
+          },
+          items: {
+            type: 'array',
+            description: 'List of verified products to include in the quotation.',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string', description: 'Exact product title from search_products.' },
+                quantity: { type: 'number', description: 'Quantity requested (integer >= 1).' },
+                unitPrice: { type: 'number', description: 'Verified unit price in GYD from search_products.' },
+              },
+              required: ['name', 'quantity', 'unitPrice'],
+            },
+          },
+          includeVat: {
+            type: 'boolean',
+            description: 'Set true only if the customer asks to add 14% VAT separately.',
+          },
+          notes: {
+            type: 'string',
+            description: 'Optional short note (e.g., pickup at Mandela Ave or Giftland Mall).',
+          },
+        },
+        required: ['items'],
       },
     },
   },
@@ -266,6 +317,85 @@ export async function generateAgentReply(params: {
             ],
             ...policyData,
           };
+        } else if (toolCall.function.name === 'create_quotation') {
+          const rawItems = Array.isArray(args.items) ? args.items : [];
+          const validItems = rawItems
+            .map((it: any) => ({
+              name: String(it?.name || '').trim(),
+              quantity: Math.max(1, Math.round(Number(it?.quantity) || 1)),
+              unitPrice: Math.max(0, Number(it?.unitPrice) || 0),
+            }))
+            .filter((it: any) => it.name && it.unitPrice > 0);
+
+          if (validItems.length === 0) {
+            result = { error: 'At least one verified item with name and unitPrice > 0 is required.' };
+          } else {
+            const { data: conv } = await supabase
+              .from('conversations')
+              .select('wa_user_id, customer_name')
+              .eq('id', params.conversationId)
+              .maybeSingle();
+
+            if (!conv?.wa_user_id) {
+              result = { error: 'Could not find customer WhatsApp number for this conversation.' };
+            } else {
+              const quoteNumber = `QT-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+              const customerName =
+                (typeof args.customerName === 'string' && args.customerName.trim()) ||
+                conv.customer_name ||
+                'Valued Customer';
+              const customerCompany =
+                typeof args.customerCompany === 'string' && args.customerCompany.trim()
+                  ? args.customerCompany.trim()
+                  : undefined;
+
+              const pdf = await buildOfficialQuotePdf({
+                quoteNumber,
+                customerName,
+                customerCompany,
+                currency: 'GYD',
+                validDays: 7,
+                includeVat: Boolean(args.includeVat),
+                notes: typeof args.notes === 'string' ? args.notes.trim() : undefined,
+                items: validItems,
+              });
+
+              const filename = `CTWT-Quotation-${quoteNumber}.pdf`;
+              const caption = `Official Quotation ${quoteNumber} — C.T. Williams Technologies Inc.`;
+
+              const sent = await sendWhatsAppDocument({
+                to: conv.wa_user_id,
+                pdfBuffer: pdf.buffer,
+                filename,
+                caption,
+              });
+
+              await saveMessage({
+                conversationId: params.conversationId,
+                role: 'assistant',
+                content: `[PDF: ${filename}] ${caption}`,
+                whatsappMessageId: sent.waMessageId,
+                metadata: {
+                  mediaType: 'document',
+                  mediaId: sent.mediaId,
+                  mimeType: 'application/pdf',
+                  filename,
+                  caption,
+                  quoteNumber,
+                  grandTotal: pdf.grandTotal,
+                },
+              });
+
+              result = {
+                sent: true,
+                quoteNumber,
+                filename,
+                currency: 'GYD',
+                grandTotal: pdf.grandTotal,
+                itemsCount: validItems.length,
+              };
+            }
+          }
         } else if (toolCall.function.name === 'escalate_to_human') {
           const isPureGreeting = /^(hi|hello|hey|hola|buenos\s+d[ií]as|buenas\s+(tardes|noches)|good\s+(morning|afternoon|evening))[!.?\s]*$/i.test(
             params.userMessage.trim()
@@ -298,7 +428,7 @@ export async function generateAgentReply(params: {
     }
   }
 
-  const shouldFallbackEscalate = /\b(quote|bulk|wholesale|b2b|install|site\s*visit|complaint|refund|warranty\s*claim|human|agent|person|representative|advisor|cotizaci[oó]n|mayor|instalaci[oó]n|reclamo|reembolso|asesor|humano)\b/i.test(
+  const shouldFallbackEscalate = /\b(bulk|wholesale|b2b|install|site\s*visit|complaint|refund|warranty\s*claim|human|agent|person|representative|advisor|mayor|instalaci[oó]n|reclamo|reembolso|asesor|humano)\b/i.test(
     params.userMessage
   );
 
