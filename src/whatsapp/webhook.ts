@@ -176,8 +176,8 @@ whatsappRouter.post('/', verifyMetaSignature, async (req: Request, res: Response
       });
 
       const mediaNotice = alreadyGreeted
-        ? 'Thanks for sharing! Our automated assistant can only read text right now — please type a quick note about what you need, or reply *advisor* so our team at C.T. Williams Technologies can review your file directly.'
-        : 'Welcome to C.T. Williams Technologies! Our automated assistant can only read text right now — please type how we can assist you today, or reply *advisor* so our team can review your file directly.';
+        ? 'Thanks for sharing! Our automated assistant can only read text right now — please type a quick note about what you need, or reply *advisor* so our team at C.T. Williams Technologies Inc. can review your file directly.'
+        : 'Welcome to C.T. Williams Technologies Inc.! Our automated assistant can only read text right now — please type how we can assist you today, or reply *advisor* so our team can review your file directly.';
       await saveMessage({
         conversationId: conversation.id,
         role: 'assistant',

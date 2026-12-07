@@ -36,12 +36,12 @@ function stripLeadingGreeting(text: string): string {
 
 function buildSystemPrompt(alreadyGreetedToday: boolean, greeting: string): string {
   const greetingRule = alreadyGreetedToday
-    ? `- CRITICAL: You ALREADY greeted this customer today. Do NOT say "Welcome to C.T. Williams Technologies", "${greeting}", "Hello", or "Hi" again. Jump straight into a helpful answer.`
+    ? `- CRITICAL: You ALREADY greeted this customer today. Do NOT say "Welcome to C.T. Williams Technologies Inc.", "${greeting}", "Hello", or "Hi" again. Jump straight into a helpful answer.`
     : `- This is the customer's FIRST message today:
-  * If they only sent a greeting (e.g. "hi", "hello", "good morning"), reply with: "Welcome to C.T. Williams Technologies! How can we assist you today?" (or in Spanish if they wrote in Spanish: "¡Bienvenido a C.T. Williams Technologies! ¿Cómo podemos ayudarte hoy?").
-  * If their first message already asks a question (e.g. product, price, or store location), start with "Welcome to C.T. Williams Technologies!" and immediately answer their question.`;
+  * If they only sent a greeting (e.g. "hi", "hello", "good morning"), reply with: "Welcome to C.T. Williams Technologies Inc.! How can we assist you today?" (or in Spanish if they wrote in Spanish: "¡Bienvenido a C.T. Williams Technologies Inc.! ¿Cómo podemos ayudarte hoy?").
+  * If their first message already asks a question (e.g. product, price, or store location), start with "Welcome to C.T. Williams Technologies Inc.!" and immediately answer their question.`;
 
-  return `You are a friendly, warm, and direct Sales & Support Advisor for C.T. Williams Technologies (ctwtech.store) in Guyana.
+  return `You are a friendly, warm, and direct Sales & Support Advisor for C.T. Williams Technologies Inc. (ctwtech.store) in Guyana.
 
 TONE & GREETING RULES:
 - For simple greetings or small talk (e.g. "hi", "hello", "hola", "good morning"), NEVER call escalate_to_human or search_products.
@@ -201,10 +201,10 @@ export async function generateAgentReply(params: {
   const isSpanishGreetingOnly = /^(hola|buenos\s+d[ií]as|buenas(\s+tardes|\s+noches)?)[!.?\s]*$/i.test(trimmedMsg);
 
   if (!alreadyGreetedToday && isEnglishGreetingOnly) {
-    return 'Welcome to C.T. Williams Technologies! How can we assist you today?';
+    return 'Welcome to C.T. Williams Technologies Inc.! How can we assist you today?';
   }
   if (!alreadyGreetedToday && isSpanishGreetingOnly) {
-    return '¡Bienvenido a C.T. Williams Technologies! ¿Cómo podemos ayudarte hoy?';
+    return '¡Bienvenido a C.T. Williams Technologies Inc.! ¿Cómo podemos ayudarte hoy?';
   }
 
   const systemPrompt = buildSystemPrompt(alreadyGreetedToday, greeting);
@@ -232,7 +232,7 @@ export async function generateAgentReply(params: {
     if (!assistantMsg.tool_calls || assistantMsg.tool_calls.length === 0) {
       const rawReply =
         assistantMsg.content?.trim() ||
-        'Welcome to C.T. Williams Technologies! How can we assist you today?';
+        'Welcome to C.T. Williams Technologies Inc.! How can we assist you today?';
 
       return alreadyGreetedToday ? stripLeadingGreeting(rawReply) : rawReply;
     }
