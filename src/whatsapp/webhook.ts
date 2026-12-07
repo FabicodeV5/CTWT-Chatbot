@@ -166,8 +166,18 @@ whatsappRouter.post('/', verifyMetaSignature, async (req: Request, res: Response
 
       if (conversation.mode === 'human') return;
 
-      const mediaNotice =
-        'Hi! 👋 Right now I can only read text messages. Please type what product or help you need, or let me know if you want to speak with a store advisor.';
+      const recentMsgs = await getRecentMessages(conversation.id, 6);
+      const todayGuyana = new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const alreadyGreeted = recentMsgs.some((m: any) => {
+        if (m.role !== 'assistant' || !m.createdAt) return false;
+        const ts = new Date(m.createdAt).getTime();
+        if (!Number.isFinite(ts)) return false;
+        return new Date(ts - 4 * 60 * 60 * 1000).toISOString().slice(0, 10) === todayGuyana;
+      });
+
+      const mediaNotice = alreadyGreeted
+        ? 'Thanks for sharing! Our automated assistant can only read text right now — please type a quick note about what you need, or reply *advisor* so our team at C.T. Williams Technologies can review your file directly.'
+        : 'Welcome to C.T. Williams Technologies! Our automated assistant can only read text right now — please type how we can assist you today, or reply *advisor* so our team can review your file directly.';
       await saveMessage({
         conversationId: conversation.id,
         role: 'assistant',
