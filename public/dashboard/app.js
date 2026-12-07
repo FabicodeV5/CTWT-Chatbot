@@ -346,6 +346,12 @@
           });
           audioWrap.appendChild(loadBtn);
         }
+        if (m.tool_calls?.transcript) {
+          const trEl = document.createElement('div');
+          trEl.className = 'wa-image-caption';
+          trEl.textContent = '📝 "' + m.tool_calls.transcript + '"';
+          audioWrap.appendChild(trEl);
+        }
         bubble.appendChild(audioWrap);
       } else if (m.tool_calls?.mediaType === 'image' && m.tool_calls?.mediaId) {
         const imgMediaId = m.tool_calls.mediaId;

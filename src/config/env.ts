@@ -16,6 +16,8 @@ const envSchema = z.object({
 
   GROQ_API_KEY: z.string().optional(),
   GROQ_MODEL: z.string().default('llama-3.3-70b-versatile'),
+  GROQ_AUDIO_MODEL: z.string().default('whisper-large-v3-turbo'),
+  GROQ_VISION_MODEL: z.string().default('meta-llama/llama-4-scout-17b-16e-instruct'),
 
   WHATSAPP_VERIFY_TOKEN: z.string().min(16, 'WHATSAPP_VERIFY_TOKEN must be at least 16 characters'),
   WHATSAPP_APP_SECRET: z.string().min(16).optional(),

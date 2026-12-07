@@ -9,6 +9,7 @@ import {
   getRecentMessages,
 } from '../agent/memory.js';
 import { generateAgentReply } from '../agent/brain.js';
+import { transcribeWhatsAppAudio, analyzeWhatsAppImage } from '../agent/media-ai.js';
 import { sendWhatsAppText } from './client.js';
 import { syncCustomerOnMessage } from '../crm/customers.js';
 
@@ -114,6 +115,8 @@ whatsappRouter.post('/', verifyMetaSignature, async (req: Request, res: Response
         '';
     } else if (['image', 'audio', 'video', 'document', 'voice'].includes(message.type)) {
       const conversation = await getOrCreateConversation(from, profileName);
+      const history = await getRecentMessages(conversation.id, 12);
+
       const isAudio = message.type === 'audio' || message.type === 'voice';
       const isImage = message.type === 'image';
       const isDocument = message.type === 'document';
@@ -124,22 +127,51 @@ whatsappRouter.post('/', verifyMetaSignature, async (req: Request, res: Response
 
       let content = `[${message.type} attachment]`;
       let metadata: Record<string, unknown> | undefined = undefined;
+      let aiPromptForBrain: string | null = null;
 
       if (isAudio && audioMedia?.id) {
-        content = '[Voice note]';
+        // Si el bot está activo, transcribimos la nota de voz con Whisper en Groq
+        const transcript =
+          conversation.mode !== 'human' ? await transcribeWhatsAppAudio(audioMedia.id) : null;
+
+        content = transcript ? `[Voice note]: ${transcript}` : '[Voice note]';
         metadata = {
           mediaType: 'audio',
           mediaId: audioMedia.id,
           mimeType: audioMedia.mime_type || 'audio/ogg',
+          ...(transcript ? { transcript } : {}),
         };
+        if (transcript) {
+          aiPromptForBrain = transcript;
+        }
       } else if (isImage && imageMedia?.id) {
+        // Si el bot está activo, analizamos la imagen con Llama 4 Vision en Groq
+        const visionSummary =
+          conversation.mode !== 'human'
+            ? await analyzeWhatsAppImage(imageMedia.id, imageCaption || undefined)
+            : null;
+
         content = imageCaption ? `[Image] ${imageCaption}` : '[Image]';
         metadata = {
           mediaType: 'image',
           mediaId: imageMedia.id,
           mimeType: imageMedia.mime_type || 'image/jpeg',
           caption: imageCaption || undefined,
+          ...(visionSummary ? { visionSummary } : {}),
         };
+        if (visionSummary) {
+          aiPromptForBrain = imageCaption
+            ? `Customer sent an image with message: "${imageCaption}".
+[Image visual analysis]:
+${visionSummary}
+
+Respond naturally based on what is shown in the image (search products if they are looking for this item or a compatible product, or escalate to a human advisor if it is a payment receipt, warranty claim, or installation site photo).`
+            : `Customer sent an image without text.
+[Image visual analysis]:
+${visionSummary}
+
+Briefly acknowledge what you see in the photo and help them right away (search our catalog if it is a product/part they likely want, or escalate to a human advisor if it is a payment receipt or warranty/support issue).`;
+        }
       } else if (isDocument && docMedia?.id) {
         const docFilename =
           typeof docMedia?.filename === 'string' && docMedia.filename.trim()
@@ -164,11 +196,45 @@ whatsappRouter.post('/', verifyMetaSignature, async (req: Request, res: Response
         metadata,
       });
 
+      syncCustomerOnMessage({
+        waUserId: from,
+        customerName: profileName,
+        sender: 'customer',
+        messageBody: content,
+        mode: conversation.mode as 'bot' | 'human',
+      }).catch(() => {});
+
       if (conversation.mode === 'human') return;
 
-      const recentMsgs = await getRecentMessages(conversation.id, 6);
+      // Si pudimos escuchar el audio o analizar la imagen, responder con el agente IA completo
+      if (aiPromptForBrain) {
+        const reply = await generateAgentReply({
+          conversationId: conversation.id,
+          history,
+          userMessage: aiPromptForBrain,
+        });
+
+        await saveMessage({
+          conversationId: conversation.id,
+          role: 'assistant',
+          content: reply,
+        });
+
+        syncCustomerOnMessage({
+          waUserId: from,
+          customerName: profileName,
+          sender: 'bot',
+          messageBody: reply,
+          mode: 'bot',
+        }).catch(() => {});
+
+        await sendWhatsAppText(from, reply);
+        return;
+      }
+
+      // Fallback limpio para PDFs, videos o cuando un audio llega vacío/inaudible
       const todayGuyana = new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      const alreadyGreeted = recentMsgs.some((m: any) => {
+      const alreadyGreeted = history.some((m: any) => {
         if (m.role !== 'assistant' || !m.createdAt) return false;
         const ts = new Date(m.createdAt).getTime();
         if (!Number.isFinite(ts)) return false;
@@ -176,8 +242,8 @@ whatsappRouter.post('/', verifyMetaSignature, async (req: Request, res: Response
       });
 
       const mediaNotice = alreadyGreeted
-        ? 'Thanks for sharing! Our automated assistant can only read text right now — please type a quick note about what you need, or reply *advisor* so our team at C.T. Williams Technologies Inc. can review your file directly.'
-        : 'Welcome to C.T. Williams Technologies Inc.! Our automated assistant can only read text right now — please type how we can assist you today, or reply *advisor* so our team can review your file directly.';
+        ? 'Thanks for sharing! I could not process that file automatically — please type a quick note about what you need, or reply *advisor* so our team at C.T. Williams Technologies Inc. can review it directly.'
+        : 'Welcome to C.T. Williams Technologies Inc.! I could not process that file automatically — please type how we can assist you today, or reply *advisor* so our team can review it directly.';
       await saveMessage({
         conversationId: conversation.id,
         role: 'assistant',
