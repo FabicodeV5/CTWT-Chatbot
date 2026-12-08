@@ -4,27 +4,44 @@ import PDFDocument from 'pdfkit';
 
 export interface QuoteItemInput {
   name: string;
+  sku?: string;
   quantity: number;
   unitPrice: number;
 }
 
 export interface QuotePdfInput {
   quoteNumber: string;
+  orderNumber?: string;
   customerName: string;
   customerPhone?: string;
+  customerEmail?: string;
   customerCompany?: string;
+  customerAddress?: string;
   advisorName?: string;
   advisorEmail?: string;
   branch?: string;
   currency: 'GYD' | 'USD';
   validDays: number;
+  /** If true, unitPrice is pre-tax and +14% GST is added on top. Default false (catalog prices include 14% GST, matching D1364.pdf). */
   includeVat?: boolean;
   discount?: number;
   notes?: string;
   items: QuoteItemInput[];
 }
 
-function formatQuoteCurrency(amount: number, currency: string): string {
+const TAX_RATE = 0.14;
+
+const RETURN_POLICY_TEXT =
+  'In order to ascertain the source of the defect, all returns must undergo 24-48-hour testing. and is limited to 180-day manufacturing warranty. Item(s) returned within 7 days (with original packaging and showing no marks of abuse) are subject to a 15% restocking fee. All returns must be accompanied by an original receipt.';
+
+const NON_RETURNABLE_TEXT =
+  'Items that are damaged or abused (except manufactured defect) *Items that are missing accessories such as Cords, Cables, Buttons, Power supply, etc.';
+
+function round2(n: number): number {
+  return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+}
+
+function formatMoney(amount: number, currency: string): string {
   const num = Number.isFinite(amount) ? amount : 0;
   return `${currency} ${num.toLocaleString('en-US', {
     minimumFractionDigits: 2,
@@ -52,10 +69,13 @@ function wrapPdfText(text: string, maxChars: number): string[] {
   return lines;
 }
 
-function guyanaDateFormatted(offsetDays = 0): string {
+function guyanaFullDate(offsetDays = 0): string {
   const ms = Date.now() - 4 * 60 * 60 * 1000 + offsetDays * 86400 * 1000;
   const d = new Date(ms);
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const months = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
   return `${months[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
 }
 
@@ -81,33 +101,60 @@ export async function buildOfficialQuotePdf(input: QuotePdfInput): Promise<{
 }> {
   const currency = input.currency || 'GYD';
   const validDays = Math.max(1, Math.min(90, Math.round(input.validDays || 7)));
-  const discount = Math.max(0, Number(input.discount) || 0);
-  const issueDate = guyanaDateFormatted(0);
-  const validUntil = guyanaDateFormatted(validDays);
+  const issueDate = guyanaFullDate(0);
+  const validUntil = guyanaFullDate(validDays);
+  const orderRef =
+    input.orderNumber ||
+    '#' + String(input.quoteNumber || 'Q1001').replace(/^QT-?/i, 'Q').slice(-6);
 
-  const normalizedItems = input.items.map((it) => {
+  // Compute raw gross/pre-tax amounts matching D1364.pdf (14% GST included by default unless includeVat=true adds +14%)
+  const rawGrossSum = input.items.reduce((acc, it) => {
     const qty = Math.max(1, Math.round(Number(it.quantity) || 1));
-    const unitPrice = Math.max(0, Number(it.unitPrice) || 0);
+    const up = Math.max(0, Number(it.unitPrice) || 0);
+    const grossUnit = input.includeVat ? round2(up * (1 + TAX_RATE)) : up;
+    return acc + grossUnit * qty;
+  }, 0);
+
+  const rawDiscount = Math.max(0, Number(input.discount) || 0);
+  const discRatio = rawGrossSum > 0 ? Math.min(1, rawDiscount / rawGrossSum) : 0;
+  const discPctText = `${Math.round(discRatio * 100)}%`;
+
+  const computedItems = input.items.map((it) => {
+    const qty = Math.max(1, Math.round(Number(it.quantity) || 1));
+    const enteredUnit = Math.max(0, Number(it.unitPrice) || 0);
+
+    const grossUnitBeforeDisc = input.includeVat ? round2(enteredUnit * (1 + TAX_RATE)) : enteredUnit;
+    const unitExclBeforeDisc = input.includeVat ? round2(enteredUnit) : round2(enteredUnit / (1 + TAX_RATE));
+
+    const grossLineAfterDisc = round2(grossUnitBeforeDisc * qty * (1 - discRatio));
+    const netUnitExcl = round2(unitExclBeforeDisc * (1 - discRatio));
+    const lineNetExcl = round2(grossLineAfterDisc / (1 + TAX_RATE));
+    const lineTax = round2(grossLineAfterDisc - lineNetExcl);
+
     return {
       description: String(it.name || 'Product').trim(),
+      sku: String(it.sku || '').trim(),
       qty,
-      unitPrice,
-      lineTotal: qty * unitPrice,
+      unitPriceExcl: unitExclBeforeDisc,
+      netPriceExcl: netUnitExcl,
+      discText: discPctText,
+      taxPctText: '14.00%',
+      taxAmount: lineTax,
+      lineTotalExcl: lineNetExcl,
+      lineGross: grossLineAfterDisc,
     };
   });
 
-  const subtotal = normalizedItems.reduce((acc, it) => acc + it.lineTotal, 0);
-  const taxable = Math.max(0, subtotal - discount);
-  const vatAmount = input.includeVat ? taxable * 0.14 : 0;
-  const grandTotal = taxable + vatAmount;
+  const totalQty = computedItems.reduce((acc, it) => acc + it.qty, 0);
+  const subtotalExcl = round2(computedItems.reduce((acc, it) => acc + it.lineTotalExcl, 0));
+  const vatAmount = round2(computedItems.reduce((acc, it) => acc + it.taxAmount, 0));
+  const grandTotal = round2(subtotalExcl + vatAmount);
 
-  // Use the exact same logo file as /dashboard/logo.png in app.js
   const logoPath = path.resolve(process.cwd(), 'public/dashboard/logo.png');
   const hasLogo = fs.existsSync(logoPath);
   const logoDims = hasLogo ? readPngDimensions(logoPath) || { width: 300, height: 100 } : null;
 
   const buffer = await new Promise<Buffer>((resolve, reject) => {
-    const W = 612;
     const doc = new PDFDocument({
       size: 'LETTER',
       margin: 0,
@@ -119,14 +166,13 @@ export async function buildOfficialQuotePdf(input: QuotePdfInput): Promise<{
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    // Match app.js baseline coordinates (PDFKit places text by top ascender ~ baseline - 0.78*size)
     const drawText = (
       txt: string,
       x: number,
       baselineTop: number,
-      size = 10,
+      size = 8.5,
       bold = false,
-      color = '#1e293b'
+      color = '#111827'
     ) => {
       doc
         .font(bold ? 'Helvetica-Bold' : 'Helvetica')
@@ -139,9 +185,9 @@ export async function buildOfficialQuotePdf(input: QuotePdfInput): Promise<{
       txt: string,
       rightX: number,
       baselineTop: number,
-      size = 10,
+      size = 8.5,
       bold = false,
-      color = '#1e293b'
+      color = '#111827'
     ) => {
       const s = String(txt ?? '');
       doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).fillColor(color);
@@ -149,170 +195,227 @@ export async function buildOfficialQuotePdf(input: QuotePdfInput): Promise<{
       doc.text(s, Math.max(36, rightX - w), baselineTop - size * 0.78, { lineBreak: false });
     };
 
-    const drawLine = (x1: number, y1: number, x2: number, y2: number, color: string, lw = 0.6) => {
+    const drawLine = (x1: number, y1: number, x2: number, y2: number, color = '#e5e7eb', lw = 0.6) => {
       doc.save().lineWidth(lw).strokeColor(color).moveTo(x1, y1).lineTo(x2, y2).stroke().restore();
     };
 
     const drawPageHeader = (isContinuation: boolean): number => {
-      // Top blue accent bar (rgb 30, 64, 175)
-      doc.rect(0, 0, W, 10).fill('#1e40af');
+      // Top-left title matching D1364.pdf
+      drawText('Quotation', 40, 48, 22, true, '#111827');
 
-      let leftTop = 30;
-      if (hasLogo && logoDims && !isContinuation) {
-        const maxH = 44;
-        const maxW = 155;
+      // 4-column metadata row under title
+      drawText('Quotation', 40, 72, 7.8, true, '#6b7280');
+      drawText('Order', 124, 72, 7.8, true, '#6b7280');
+      drawText('Issue Date', 194, 72, 7.8, true, '#6b7280');
+      drawText('Valid Until', 292, 72, 7.8, true, '#6b7280');
+
+      drawLine(116, 63, 116, 90, '#e5e7eb', 0.6);
+      drawLine(186, 63, 186, 90, '#e5e7eb', 0.6);
+      drawLine(284, 63, 284, 90, '#e5e7eb', 0.6);
+
+      drawText(input.quoteNumber, 40, 86, 8.5, false, '#111827');
+      drawText(orderRef, 124, 86, 8.5, false, '#111827');
+      drawText(issueDate, 194, 86, 8.5, false, '#111827');
+      drawText(validUntil, 292, 86, 8.5, false, '#111827');
+
+      // Top-right CTWT Logo ("CT WILLIAMS TECHNOLOGIES Inc. - Shaping the future today")
+      if (hasLogo && logoDims) {
+        const maxH = 54;
+        const maxW = 175;
         let drawW = (logoDims.width / logoDims.height) * maxH;
         let drawH = maxH;
         if (drawW > maxW) {
           drawW = maxW;
           drawH = (logoDims.height / logoDims.width) * maxW;
         }
+        const logoX = 572 - drawW;
         try {
-          doc.rect(40, 24, drawW, drawH).fill('#ffffff');
-          doc.image(logoPath, 40, 24, { width: drawW, height: drawH });
-          leftTop = 28 + drawH + 10;
+          doc.rect(logoX, 26, drawW, drawH).fill('#ffffff');
+          doc.image(logoPath, logoX, 26, { width: drawW, height: drawH });
         } catch {
-          leftTop = 30;
+          drawTextRight('CT WILLIAMS TECHNOLOGIES Inc.', 572, 46, 11, true, '#1e3a8a');
+          drawTextRight('"Shaping the future today"', 572, 60, 8.5, false, '#475569');
         }
+      } else {
+        drawTextRight('CT WILLIAMS TECHNOLOGIES Inc.', 572, 46, 11, true, '#1e3a8a');
+        drawTextRight('"Shaping the future today"', 572, 60, 8.5, false, '#475569');
       }
 
-      drawText('C.T. WILLIAMS TECHNOLOGIES INC.', 40, leftTop, 11, true, '#1e40af');
-      drawText('Shaping The Future Today', 40, leftTop + 13, 8.5, true, '#64748b');
-      drawText(input.branch || 'Lot 4 Mandela Ave, Georgetown, Guyana', 40, leftTop + 26, 8.5, false, '#475569');
-      drawText('Tel: +592 227-4247 / 227-4111  |  www.ctwtech.com', 40, leftTop + 38, 8.5, false, '#475569');
+      if (isContinuation) {
+        drawLine(40, 102, 572, 102, '#e5e7eb', 0.6);
+        return 112;
+      }
 
-      drawTextRight('QUOTATION', 572, 38, 20, true, '#1e40af');
-      drawTextRight('Quote #: ' + input.quoteNumber, 572, 58, 10, true, '#333333');
-      drawTextRight('Date: ' + issueDate, 572, 73, 9, false, '#475569');
-      drawTextRight('Valid Until: ' + validUntil, 572, 86, 9, false, '#475569');
-      drawTextRight('Currency: ' + currency, 572, 99, 9, true, '#475569');
+      drawLine(40, 104, 572, 104, '#e5e7eb', 0.6);
 
-      return Math.max(leftTop + 52, 116);
+      // 3-Column Address Block: Supplier | Ship To | Bill To
+      const addrTop = 120;
+      drawText('Supplier', 40, addrTop, 8.8, true, '#111827');
+      const supplierLines = [
+        'CT Williams Technologies Inc',
+        input.branch && !input.branch.toLowerCase().includes('mandela')
+          ? input.branch
+          : 'Lot 4 Mandela Avenue',
+        'Georgetown',
+        'shopify@ctwtech.com',
+        '592 2239666',
+      ];
+      supplierLines.forEach((l, i) => {
+        drawText(l, 40, addrTop + 14 + i * 11.5, 8.2, false, '#374151');
+      });
+
+      const custLines = [
+        (input.customerName || 'Valued Customer').slice(0, 34),
+        input.customerCompany ? input.customerCompany.slice(0, 34) : '',
+        input.customerAddress ? input.customerAddress.slice(0, 34) : 'Georgetown',
+        'Guyana',
+        (input.customerEmail || input.customerPhone || '').slice(0, 34),
+      ].filter(Boolean);
+
+      drawText('Ship To', 222, addrTop, 8.8, true, '#111827');
+      custLines.forEach((l, i) => {
+        drawText(l, 222, addrTop + 14 + i * 11.5, 8.2, false, '#374151');
+      });
+
+      drawText('Bill To', 404, addrTop, 8.8, true, '#111827');
+      custLines.forEach((l, i) => {
+        drawText(l, 404, addrTop + 14 + i * 11.5, 8.2, false, '#374151');
+      });
+
+      return 204;
     };
 
     const drawTableHeader = (topY: number): number => {
-      doc.rect(40, topY, 532, 22).fill('#363b3e');
-      drawText('#', 48, topY + 14.5, 9, true, '#ffffff');
-      drawText('DESCRIPTION / PRODUCT', 72, topY + 14.5, 9, true, '#ffffff');
-      drawTextRight('QTY', 368, topY + 14.5, 9, true, '#ffffff');
-      drawTextRight('UNIT PRICE', 465, topY + 14.5, 9, true, '#ffffff');
-      drawTextRight('LINE TOTAL', 564, topY + 14.5, 9, true, '#ffffff');
-      return topY + 22;
+      doc.rect(40, topY, 532, 20).fill('#f3f4f6');
+      drawLine(40, topY, 572, topY, '#d1d5db', 0.7);
+      drawLine(40, topY + 20, 572, topY + 20, '#d1d5db', 0.7);
+
+      const bl = topY + 13.5;
+      drawText('Item', 44, bl, 7.6, true, '#111827');
+      drawTextRight('Unit Price', 254, bl, 7.6, true, '#111827');
+      drawTextRight('Net Price', 320, bl, 7.6, true, '#111827');
+      drawTextRight('Disc.', 354, bl, 7.6, true, '#111827');
+      drawTextRight('TAX %', 398, bl, 7.6, true, '#111827');
+      drawTextRight('TAX Amount', 466, bl, 7.6, true, '#111827');
+      drawTextRight('Qty.', 496, bl, 7.6, true, '#111827');
+      drawTextRight('Total', 568, bl, 7.6, true, '#111827');
+
+      return topY + 20;
     };
 
     let curY = drawPageHeader(false);
-
-    // PREPARED FOR & PREPARED BY boxes
-    doc.save().lineWidth(0.6);
-    doc.rect(40, curY, 258, 68).fillAndStroke('#f8fafc', '#cbd5e1');
-    doc.rect(314, curY, 258, 68).fillAndStroke('#f8fafc', '#cbd5e1');
-    doc.restore();
-
-    drawText('PREPARED FOR', 50, curY + 15, 8.5, true, '#1e40af');
-    drawText('PREPARED BY', 324, curY + 15, 8.5, true, '#1e40af');
-
-    drawText((input.customerName || 'Valued Customer').slice(0, 42), 50, curY + 30, 10, true, '#1e293b');
-    drawText('WhatsApp: ' + (input.customerPhone || '-'), 50, curY + 44, 8.8, false, '#475569');
-    if (input.customerCompany) {
-      drawText(input.customerCompany.slice(0, 46), 50, curY + 57, 8.5, false, '#475569');
-    }
-
-    drawText((input.advisorName || 'CTWT Sales Advisor').slice(0, 42), 324, curY + 30, 10, true, '#1e293b');
-    if (input.advisorEmail) {
-      drawText(input.advisorEmail.slice(0, 46), 324, curY + 44, 8.8, false, '#475569');
-    }
-    drawText('C.T. Williams Technologies Inc.', 324, curY + 57, 8.5, false, '#475569');
-
-    curY += 82;
     curY = drawTableHeader(curY);
 
-    normalizedItems.forEach((item, idx) => {
-      const descLines = wrapPdfText(item.description, 46).slice(0, 3);
-      const rowH = Math.max(24, 10 + descLines.length * 12);
+    computedItems.forEach((item) => {
+      const descLines = wrapPdfText(item.description, 32).slice(0, 4);
+      const rowH = Math.max(30, 12 + descLines.length * 10.5 + 11);
 
-      if (curY + rowH > 620) {
+      if (curY + rowH > 540) {
         doc.addPage();
-        curY = drawPageHeader(true) + 8;
+        curY = drawPageHeader(true);
         curY = drawTableHeader(curY);
       }
 
-      if (idx % 2 === 1) {
-        doc.rect(40, curY, 532, rowH).fill('#f8fafc');
-      }
-      drawLine(40, curY + rowH, 572, curY + rowH, '#e2e8f0', 0.5);
-
-      drawText(String(idx + 1), 48, curY + 15, 9, false, '#333333');
       descLines.forEach((line, lIdx) => {
-        drawText(line, 72, curY + 15 + lIdx * 11.5, 9, lIdx === 0, '#333333');
+        drawText(line, 44, curY + 13 + lIdx * 10.5, 8, false, '#111827');
       });
+      const skuTop = curY + 13 + descLines.length * 10.5 + 1;
+      drawText(`SKU: ${item.sku}`, 44, skuTop, 7.2, false, '#6b7280');
 
-      drawTextRight(String(item.qty), 368, curY + 15, 9, false, '#333333');
-      drawTextRight(formatQuoteCurrency(item.unitPrice, currency), 465, curY + 15, 9, false, '#333333');
-      drawTextRight(formatQuoteCurrency(item.lineTotal, currency), 564, curY + 15, 9, true, '#333333');
+      const numY = curY + 13;
+      drawTextRight(formatMoney(item.unitPriceExcl, currency), 254, numY, 7.6, false, '#111827');
+      drawTextRight(formatMoney(item.netPriceExcl, currency), 320, numY, 7.6, false, '#111827');
+      drawTextRight(item.discText, 354, numY, 7.6, false, '#111827');
+      drawTextRight(item.taxPctText, 398, numY, 7.6, false, '#111827');
+      drawTextRight(formatMoney(item.taxAmount, currency), 466, numY, 7.6, false, '#111827');
+      drawTextRight(String(item.qty), 496, numY, 7.6, false, '#111827');
+      drawTextRight(formatMoney(item.lineTotalExcl, currency), 568, numY, 7.6, false, '#111827');
 
       curY += rowH;
+      drawLine(40, curY, 572, curY, '#e5e7eb', 0.6);
     });
 
-    if (curY + 130 > 730) {
+    if (curY + 210 > 735) {
       doc.addPage();
-      curY = drawPageHeader(true) + 12;
+      curY = drawPageHeader(true) + 6;
     }
 
-    curY += 14;
-    const summaryStartTop = curY;
+    // Summary Section (Left: Total Quantity / Total Paid | Right: SHIPPING .. Amount Due)
+    const sumTop = curY + 14;
+    drawText('Total Quantity', 44, sumTop + 10, 8.2, false, '#374151');
+    drawTextRight(String(totalQty), 210, sumTop + 10, 8.2, false, '#111827');
+    drawLine(40, sumTop + 16, 214, sumTop + 16, '#f3f4f6', 0.6);
+
+    drawText('Total Paid', 44, sumTop + 28, 8.2, false, '#374151');
+    drawTextRight(formatMoney(0, currency), 210, sumTop + 28, 8.2, false, '#111827');
+    drawLine(40, sumTop + 34, 214, sumTop + 34, '#f3f4f6', 0.6);
 
     if (input.notes) {
-      drawText('TERMS & NOTES', 40, summaryStartTop + 10, 8.5, true, '#363b3e');
-      const noteLines = wrapPdfText(input.notes, 54).slice(0, 5);
-      noteLines.forEach((nl, i) => {
-        drawText(nl, 40, summaryStartTop + 24 + i * 12, 8.5, false, '#475569');
-      });
+      drawText('NOTES', 44, sumTop + 50, 7.5, true, '#374151');
+      wrapPdfText(input.notes, 44)
+        .slice(0, 3)
+        .forEach((nl, idx) => {
+          drawText(nl, 44, sumTop + 61 + idx * 10, 7.5, false, '#4b5563');
+        });
     }
 
-    let totY = summaryStartTop;
-    drawText('Subtotal:', 375, totY + 12, 9.5, false, '#475569');
-    drawTextRight(formatQuoteCurrency(subtotal, currency), 564, totY + 12, 9.5, true, '#1e293b');
-    totY += 18;
+    let rY = sumTop;
+    const summaryRows: Array<{ label: string; value: string; bold?: boolean; shaded?: boolean }> = [
+      { label: 'SHIPPING', value: formatMoney(0, currency) },
+      { label: 'SUBTOTAL', value: formatMoney(subtotalExcl, currency) },
+      { label: 'SUBTOTAL (excl. tax)', value: formatMoney(subtotalExcl, currency) },
+      { label: 'GST 14%', value: formatMoney(vatAmount, currency) },
+      { label: 'TOTAL', value: formatMoney(grandTotal, currency), bold: true, shaded: true },
+      { label: 'Amount Due', value: formatMoney(grandTotal, currency), bold: true },
+    ];
 
-    if (discount > 0) {
-      drawText('Discount:', 375, totY + 12, 9.5, false, '#b91c1c');
-      drawTextRight('- ' + formatQuoteCurrency(discount, currency), 564, totY + 12, 9.5, true, '#b91c1c');
-      totY += 18;
-    }
+    summaryRows.forEach((row) => {
+      const rowH = row.shaded ? 20 : 17;
+      if (row.shaded) {
+        doc.rect(336, rY, 236, rowH).fill('#f3f4f6');
+      }
+      const bl = rY + (row.shaded ? 13.5 : 11.5);
+      drawText(row.label, 342, bl, row.bold ? 8.8 : 8, Boolean(row.bold), '#111827');
+      drawTextRight(row.value, 568, bl, row.bold ? 9 : 8.2, Boolean(row.bold), '#111827');
+      drawLine(336, rY + rowH, 572, rY + rowH, '#e5e7eb', 0.5);
+      rY += rowH;
+    });
 
-    if (input.includeVat) {
-      drawText('VAT (14%):', 375, totY + 12, 9.5, false, '#475569');
-      drawTextRight(formatQuoteCurrency(vatAmount, currency), 564, totY + 12, 9.5, true, '#1e293b');
-      totY += 20;
-    } else {
-      totY += 4;
-    }
+    // Verbatim Return Policy & Non-Returnable Items block anchored above page footer
+    const policyTop = Math.max(rY + 18, 646);
+    drawLine(40, policyTop - 8, 572, policyTop - 8, '#e5e7eb', 0.6);
 
-    doc.rect(368, totY, 204, 26).fill('#1e40af');
-    drawText('TOTAL:', 378, totY + 17, 10.5, true, '#ffffff');
-    drawTextRight(formatQuoteCurrency(grandTotal, currency), 564, totY + 17, 11, true, '#ffffff');
+    drawText('RETURN POLICY', 40, policyTop + 4, 7.8, true, '#111827');
+    const rpLines = wrapPdfText(RETURN_POLICY_TEXT, 112);
+    rpLines.forEach((line, idx) => {
+      drawText(line, 40, policyTop + 15 + idx * 9.5, 7.2, false, '#4b5563');
+    });
 
-    // Draw identical footer on every buffered page
+    const nrTop = policyTop + 15 + rpLines.length * 9.5 + 8;
+    drawText('NON-RETURNABLE ITEMS', 40, nrTop, 7.8, true, '#111827');
+    const nrLines = wrapPdfText(NON_RETURNABLE_TEXT, 112);
+    nrLines.forEach((line, idx) => {
+      drawText(line, 40, nrTop + 11 + idx * 9.5, 7.2, false, '#4b5563');
+    });
+
+    // Bottom footer on all pages: "Quotation <QuoteNumber>, Page X/Y"
     const range = doc.bufferedPageRange();
     const totalPages = range.count;
     for (let i = 0; i < totalPages; i++) {
       doc.switchToPage(range.start + i);
-      drawLine(40, 742, 572, 742, '#cbd5e1', 0.6);
+      drawLine(40, 744, 572, 744, '#e5e7eb', 0.6);
       drawText(
-        'Thank you for choosing C.T. Williams Technologies Inc. - Shaping The Future Today',
+        `Quotation ${input.quoteNumber}, Page ${i + 1}/${totalPages}`,
         40,
-        756,
-        8,
+        758,
+        7.8,
         false,
-        '#64748b'
+        '#6b7280'
       );
-      if (totalPages > 1) {
-        drawTextRight(`Page ${i + 1} of ${totalPages}`, 572, 756, 8, false, '#64748b');
-      }
     }
 
     doc.end();
   });
 
-  return { buffer, subtotal, vatAmount, grandTotal };
+  return { buffer, subtotal: subtotalExcl, vatAmount, grandTotal };
 }

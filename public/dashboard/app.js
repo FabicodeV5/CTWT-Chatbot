@@ -1948,10 +1948,99 @@
     return currency + " " + num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
+  function roundQuote2(n) {
+    return Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
+  }
+
+  function formatD1364FullDate(dateStr, fallbackOffsetDays) {
+    const months = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"
+    ];
+    if (dateStr) {
+      const parsed = new Date(dateStr);
+      if (!Number.isNaN(parsed.getTime())) {
+        return months[parsed.getMonth()] + " " + parsed.getDate() + ", " + parsed.getFullYear();
+      }
+    }
+    const ms = Date.now() - 4 * 60 * 60 * 1000 + (fallbackOffsetDays || 0) * 86400 * 1000;
+    const d = new Date(ms);
+    return months[d.getUTCMonth()] + " " + d.getUTCDate() + ", " + d.getUTCFullYear();
+  }
+
+  function measureHelveticaWidth(text, fontSize, bold) {
+    const s = String(text == null ? "" : text);
+    let units = 0;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if ("ilI.,:;!|'` ".includes(ch)) units += bold ? 290 : 260;
+      else if ("()-[]{}/\"tfjr".includes(ch)) units += bold ? 350 : 320;
+      else if ("MW@#%&".includes(ch)) units += bold ? 870 : 830;
+      else if (ch >= "A" && ch <= "Z") units += bold ? 700 : 670;
+      else if (ch >= "0" && ch <= "9") units += 556;
+      else units += bold ? 575 : 535;
+    }
+    return (units / 1000) * fontSize;
+  }
+
   async function buildCtwtQuotePdfBlob(q) {
     const logo = await loadCtwtLogoForPdf();
     const W = 612;
     const H = 792;
+    const TAX_RATE = 0.14;
+    const currency = q.currency || "GYD";
+    const quoteNumber = String(q.quoteNumber || "QT1001");
+    const orderRef = "#" + quoteNumber.replace(/^QT-?/i, "Q").slice(-6);
+    const issueDate = formatD1364FullDate(q.issueDate, 0);
+    const validUntil = formatD1364FullDate(q.validUntil, 7);
+
+    const RETURN_POLICY_TEXT =
+      "In order to ascertain the source of the defect, all returns must undergo 24-48-hour testing. and is limited to 180-day manufacturing warranty. Item(s) returned within 7 days (with original packaging and showing no marks of abuse) are subject to a 15% restocking fee. All returns must be accompanied by an original receipt.";
+    const NON_RETURNABLE_TEXT =
+      "Items that are damaged or abused (except manufactured defect) *Items that are missing accessories such as Cords, Cables, Buttons, Power supply, etc.";
+
+    const rawItems = Array.isArray(q.items) ? q.items : [];
+    const rawGrossSum = rawItems.reduce((acc, it) => {
+      const qty = Math.max(1, Math.round(Number(it.qty) || 1));
+      const up = Math.max(0, Number(it.unitPrice) || 0);
+      const grossUnit = q.includeVat ? roundQuote2(up * (1 + TAX_RATE)) : up;
+      return acc + grossUnit * qty;
+    }, 0);
+
+    const rawDiscount = Math.max(0, Number(q.discount) || 0);
+    const discRatio = rawGrossSum > 0 ? Math.min(1, rawDiscount / rawGrossSum) : 0;
+    const discPctText = Math.round(discRatio * 100) + "%";
+
+    const computedItems = rawItems.map((it) => {
+      const qty = Math.max(1, Math.round(Number(it.qty) || 1));
+      const enteredUnit = Math.max(0, Number(it.unitPrice) || 0);
+
+      const grossUnitBeforeDisc = q.includeVat ? roundQuote2(enteredUnit * (1 + TAX_RATE)) : enteredUnit;
+      const unitExclBeforeDisc = q.includeVat ? roundQuote2(enteredUnit) : roundQuote2(enteredUnit / (1 + TAX_RATE));
+
+      const grossLineAfterDisc = roundQuote2(grossUnitBeforeDisc * qty * (1 - discRatio));
+      const netUnitExcl = roundQuote2(unitExclBeforeDisc * (1 - discRatio));
+      const lineNetExcl = roundQuote2(grossLineAfterDisc / (1 + TAX_RATE));
+      const lineTax = roundQuote2(grossLineAfterDisc - lineNetExcl);
+
+      return {
+        description: String(it.description || "Product").trim(),
+        sku: String(it.sku || "").trim(),
+        qty,
+        unitPriceExcl: unitExclBeforeDisc,
+        netPriceExcl: netUnitExcl,
+        discText: discPctText,
+        taxPctText: "14.00%",
+        taxAmount: lineTax,
+        lineTotalExcl: lineNetExcl,
+      };
+    });
+
+    const totalQty = computedItems.reduce((acc, it) => acc + it.qty, 0);
+    const subtotalExcl = roundQuote2(computedItems.reduce((acc, it) => acc + it.lineTotalExcl, 0));
+    const vatAmount = roundQuote2(computedItems.reduce((acc, it) => acc + it.taxAmount, 0));
+    const grandTotal = roundQuote2(subtotalExcl + vatAmount);
+
     const pages = [];
     let ops = [];
 
@@ -1959,197 +2048,249 @@
     const fillRgb = (r, g, b) => ops.push((r / 255).toFixed(3) + " " + (g / 255).toFixed(3) + " " + (b / 255).toFixed(3) + " rg");
     const strokeRgb = (r, g, b) => ops.push((r / 255).toFixed(3) + " " + (g / 255).toFixed(3) + " " + (b / 255).toFixed(3) + " RG");
     const rectFill = (x, top, w, h) => ops.push(x.toFixed(2) + " " + (H - top - h).toFixed(2) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re f");
-    const rectStroke = (x, top, w, h, lw) => {
-      const lineW = lw == null ? 0.75 : lw;
-      ops.push(lineW + " w " + x.toFixed(2) + " " + (H - top - h).toFixed(2) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re S");
-    };
     const drawLine = (x1, top1, x2, top2, lw) => {
       const lineW = lw == null ? 0.6 : lw;
       ops.push(lineW + " w " + x1.toFixed(2) + " " + yPt(top1) + " m " + x2.toFixed(2) + " " + yPt(top2) + " l S");
     };
     const drawText = (txt, x, top, size, bold) => {
-      const sz = size == null ? 10 : size;
+      const sz = size == null ? 8.5 : size;
       const font = bold ? "/F2" : "/F1";
       ops.push("BT " + font + " " + sz + " Tf " + x.toFixed(2) + " " + yPt(top) + " Td (" + pdfEscapeWinAnsi(txt) + ") Tj ET");
     };
     const drawTextRight = (txt, rightX, top, size, bold) => {
-      const sz = size == null ? 10 : size;
+      const sz = size == null ? 8.5 : size;
       const s = String(txt == null ? "" : txt);
-      const approxWidth = s.length * sz * (bold ? 0.54 : 0.50);
-      drawText(s, Math.max(36, rightX - approxWidth), top, sz, bold);
+      const exactW = measureHelveticaWidth(s, sz, Boolean(bold));
+      drawText(s, Math.max(36, rightX - exactW), top, sz, bold);
     };
 
     const drawPageHeader = (isContinuation) => {
-      fillRgb(30, 64, 175);
-      rectFill(0, 0, W, 10);
+      fillRgb(17, 24, 39);
+      drawText("Quotation", 40, 48, 22, true);
 
-      let leftTop = 30;
-      if (logo && !isContinuation) {
-        const maxH = 44;
-        const maxW = 155;
+      fillRgb(107, 114, 128);
+      drawText("Quotation", 40, 72, 7.8, true);
+      drawText("Order", 124, 72, 7.8, true);
+      drawText("Issue Date", 194, 72, 7.8, true);
+      drawText("Valid Until", 292, 72, 7.8, true);
+
+      strokeRgb(229, 231, 235);
+      drawLine(116, 63, 116, 90, 0.6);
+      drawLine(186, 63, 186, 90, 0.6);
+      drawLine(284, 63, 284, 90, 0.6);
+
+      fillRgb(17, 24, 39);
+      drawText(quoteNumber, 40, 86, 8.5, false);
+      drawText(orderRef, 124, 86, 8.5, false);
+      drawText(issueDate, 194, 86, 8.5, false);
+      drawText(validUntil, 292, 86, 8.5, false);
+
+      if (logo) {
+        const maxH = 54;
+        const maxW = 175;
         let drawW = (logo.width / logo.height) * maxH;
         let drawH = maxH;
         if (drawW > maxW) {
           drawW = maxW;
           drawH = (logo.height / logo.width) * maxW;
         }
-        ops.push("q " + drawW.toFixed(2) + " 0 0 " + drawH.toFixed(2) + " 40 " + (H - 24 - drawH).toFixed(2) + " cm /Im1 Do Q");
-        leftTop = 28 + drawH + 10;
+        const logoX = 572 - drawW;
+        ops.push("q " + drawW.toFixed(2) + " 0 0 " + drawH.toFixed(2) + " " + logoX.toFixed(2) + " " + (H - 26 - drawH).toFixed(2) + " cm /Im1 Do Q");
+      } else {
+        fillRgb(30, 58, 138);
+        drawTextRight("CT WILLIAMS TECHNOLOGIES Inc.", 572, 46, 11, true);
+        fillRgb(71, 85, 105);
+        drawTextRight('"Shaping the future today"', 572, 60, 8.5, false);
       }
 
-      fillRgb(30, 64, 175);
-      drawText("C.T. WILLIAMS TECHNOLOGIES INC.", 40, leftTop, 11, true);
-      fillRgb(100, 116, 139);
-      drawText("Shaping The Future Today", 40, leftTop + 13, 8.5, true);
-      fillRgb(71, 85, 105);
-      drawText(q.branch || "Lot 4 Mandela Ave, Georgetown, Guyana", 40, leftTop + 26, 8.5, false);
-      drawText("Tel: +592 227-4247 / 227-4111  |  www.ctwtech.com", 40, leftTop + 38, 8.5, false);
+      if (isContinuation) {
+        strokeRgb(229, 231, 235);
+        drawLine(40, 102, 572, 102, 0.6);
+        return 112;
+      }
 
-      fillRgb(30, 64, 175);
-      drawTextRight("QUOTATION", 572, 38, 20, true);
-      fillRgb(51, 51, 51);
-      drawTextRight("Quote #: " + q.quoteNumber, 572, 58, 10, true);
-      fillRgb(71, 85, 105);
-      drawTextRight("Date: " + q.issueDate, 572, 73, 9, false);
-      drawTextRight("Valid Until: " + q.validUntil, 572, 86, 9, false);
-      drawTextRight("Currency: " + q.currency, 572, 99, 9, true);
+      strokeRgb(229, 231, 235);
+      drawLine(40, 104, 572, 104, 0.6);
 
-      return Math.max(leftTop + 52, 116);
+      const addrTop = 120;
+      fillRgb(17, 24, 39);
+      drawText("Supplier", 40, addrTop, 8.8, true);
+      const supplierLines = [
+        "CT Williams Technologies Inc",
+        q.branch && !String(q.branch).toLowerCase().includes("mandela") ? String(q.branch) : "Lot 4 Mandela Avenue",
+        "Georgetown",
+        "shopify@ctwtech.com",
+        "592 2239666"
+      ];
+      fillRgb(55, 65, 81);
+      supplierLines.forEach((l, i) => {
+        drawText(l, 40, addrTop + 14 + i * 11.5, 8.2, false);
+      });
+
+      const custLines = [
+        String(q.customerName || "Valued Customer").slice(0, 34),
+        q.customerCompany ? String(q.customerCompany).slice(0, 34) : "",
+        "Georgetown",
+        "Guyana",
+        String(q.customerPhone || "").slice(0, 34)
+      ].filter(Boolean);
+
+      fillRgb(17, 24, 39);
+      drawText("Ship To", 222, addrTop, 8.8, true);
+      fillRgb(55, 65, 81);
+      custLines.forEach((l, i) => {
+        drawText(l, 222, addrTop + 14 + i * 11.5, 8.2, false);
+      });
+
+      fillRgb(17, 24, 39);
+      drawText("Bill To", 404, addrTop, 8.8, true);
+      fillRgb(55, 65, 81);
+      custLines.forEach((l, i) => {
+        drawText(l, 404, addrTop + 14 + i * 11.5, 8.2, false);
+      });
+
+      return 204;
     };
 
     const drawTableHeader = (topY) => {
-      fillRgb(54, 59, 62);
-      rectFill(40, topY, 532, 22);
-      fillRgb(255, 255, 255);
-      drawText("#", 48, topY + 14.5, 9, true);
-      drawText("DESCRIPTION / PRODUCT", 72, topY + 14.5, 9, true);
-      drawTextRight("QTY", 368, topY + 14.5, 9, true);
-      drawTextRight("UNIT PRICE", 465, topY + 14.5, 9, true);
-      drawTextRight("LINE TOTAL", 564, topY + 14.5, 9, true);
-      return topY + 22;
+      fillRgb(243, 244, 246);
+      rectFill(40, topY, 532, 20);
+      strokeRgb(209, 213, 219);
+      drawLine(40, topY, 572, topY, 0.7);
+      drawLine(40, topY + 20, 572, topY + 20, 0.7);
+
+      const bl = topY + 13.5;
+      fillRgb(17, 24, 39);
+      drawText("Item", 44, bl, 7.6, true);
+      drawTextRight("Unit Price", 254, bl, 7.6, true);
+      drawTextRight("Net Price", 320, bl, 7.6, true);
+      drawTextRight("Disc.", 354, bl, 7.6, true);
+      drawTextRight("TAX %", 398, bl, 7.6, true);
+      drawTextRight("TAX Amount", 466, bl, 7.6, true);
+      drawTextRight("Qty.", 496, bl, 7.6, true);
+      drawTextRight("Total", 568, bl, 7.6, true);
+      return topY + 20;
     };
 
     const drawFooter = (pageNum, totalPagesCount) => {
-      strokeRgb(203, 213, 225);
-      drawLine(40, 742, 572, 742, 0.6);
-      fillRgb(100, 116, 139);
-      drawText("Thank you for choosing C.T. Williams Technologies Inc. - Shaping The Future Today", 40, 756, 8, false);
-      if (totalPagesCount > 1) {
-        drawTextRight("Page " + pageNum + " of " + totalPagesCount, 572, 756, 8, false);
-      }
+      strokeRgb(229, 231, 235);
+      drawLine(40, 744, 572, 744, 0.6);
+      fillRgb(107, 114, 128);
+      drawText("Quotation " + quoteNumber + ", Page " + pageNum + "/" + totalPagesCount, 40, 758, 7.8, false);
     };
 
     let curY = drawPageHeader(false);
-
-    fillRgb(248, 250, 252);
-    rectFill(40, curY, 258, 68);
-    rectFill(314, curY, 258, 68);
-    strokeRgb(203, 213, 225);
-    rectStroke(40, curY, 258, 68, 0.6);
-    rectStroke(314, curY, 258, 68, 0.6);
-
-    fillRgb(30, 64, 175);
-    drawText("PREPARED FOR", 50, curY + 15, 8.5, true);
-    drawText("PREPARED BY", 324, curY + 15, 8.5, true);
-
-    fillRgb(30, 41, 59);
-    drawText((q.customerName || "Valued Customer").slice(0, 42), 50, curY + 30, 10, true);
-    fillRgb(71, 85, 105);
-    drawText("WhatsApp: " + (q.customerPhone || "-"), 50, curY + 44, 8.8, false);
-    if (q.customerCompany) {
-      drawText(q.customerCompany.slice(0, 46), 50, curY + 57, 8.5, false);
-    }
-
-    fillRgb(30, 41, 59);
-    drawText((q.advisorName || "CTWT Sales Advisor").slice(0, 42), 324, curY + 30, 10, true);
-    fillRgb(71, 85, 105);
-    if (q.advisorEmail) {
-      drawText(q.advisorEmail.slice(0, 46), 324, curY + 44, 8.8, false);
-    }
-    drawText("C.T. Williams Technologies Inc.", 324, curY + 57, 8.5, false);
-
-    curY += 82;
     curY = drawTableHeader(curY);
 
-    q.items.forEach((item, idx) => {
-      const descLines = wrapPdfText(item.description, 46).slice(0, 3);
-      const rowH = Math.max(24, 10 + descLines.length * 12);
+    computedItems.forEach((item) => {
+      const descLines = wrapPdfText(item.description, 32).slice(0, 4);
+      const rowH = Math.max(30, 12 + descLines.length * 10.5 + 11);
 
-      if (curY + rowH > 620) {
+      if (curY + rowH > 540) {
         pages.push(ops);
         ops = [];
-        curY = drawPageHeader(true) + 8;
+        curY = drawPageHeader(true);
         curY = drawTableHeader(curY);
       }
 
-      if (idx % 2 === 1) {
-        fillRgb(248, 250, 252);
-        rectFill(40, curY, 532, rowH);
-      }
-      strokeRgb(226, 232, 240);
-      drawLine(40, curY + rowH, 572, curY + rowH, 0.5);
-
-      fillRgb(51, 51, 51);
-      drawText(String(idx + 1), 48, curY + 15, 9, false);
+      fillRgb(17, 24, 39);
       descLines.forEach((line, lIdx) => {
-        drawText(line, 72, curY + 15 + lIdx * 11.5, 9, lIdx === 0);
+        drawText(line, 44, curY + 13 + lIdx * 10.5, 8, false);
       });
+      const skuTop = curY + 13 + descLines.length * 10.5 + 1;
+      fillRgb(107, 114, 128);
+      drawText("SKU: " + item.sku, 44, skuTop, 7.2, false);
 
-      drawTextRight(String(item.qty), 368, curY + 15, 9, false);
-      drawTextRight(formatQuoteCurrency(item.unitPrice, q.currency), 465, curY + 15, 9, false);
-      drawTextRight(formatQuoteCurrency(item.lineTotal, q.currency), 564, curY + 15, 9, true);
+      const numY = curY + 13;
+      fillRgb(17, 24, 39);
+      drawTextRight(formatQuoteCurrency(item.unitPriceExcl, currency), 254, numY, 7.6, false);
+      drawTextRight(formatQuoteCurrency(item.netPriceExcl, currency), 320, numY, 7.6, false);
+      drawTextRight(item.discText, 354, numY, 7.6, false);
+      drawTextRight(item.taxPctText, 398, numY, 7.6, false);
+      drawTextRight(formatQuoteCurrency(item.taxAmount, currency), 466, numY, 7.6, false);
+      drawTextRight(String(item.qty), 496, numY, 7.6, false);
+      drawTextRight(formatQuoteCurrency(item.lineTotalExcl, currency), 568, numY, 7.6, false);
 
       curY += rowH;
+      strokeRgb(229, 231, 235);
+      drawLine(40, curY, 572, curY, 0.6);
     });
 
-    if (curY + 130 > 730) {
+    if (curY + 210 > 735) {
       pages.push(ops);
       ops = [];
-      curY = drawPageHeader(true) + 12;
+      curY = drawPageHeader(true) + 6;
     }
 
-    curY += 14;
-    const summaryStartTop = curY;
+    const sumTop = curY + 14;
+    fillRgb(55, 65, 81);
+    drawText("Total Quantity", 44, sumTop + 10, 8.2, false);
+    fillRgb(17, 24, 39);
+    drawTextRight(String(totalQty), 210, sumTop + 10, 8.2, false);
+    strokeRgb(243, 244, 246);
+    drawLine(40, sumTop + 16, 214, sumTop + 16, 0.6);
+
+    fillRgb(55, 65, 81);
+    drawText("Total Paid", 44, sumTop + 28, 8.2, false);
+    fillRgb(17, 24, 39);
+    drawTextRight(formatQuoteCurrency(0, currency), 210, sumTop + 28, 8.2, false);
+    strokeRgb(243, 244, 246);
+    drawLine(40, sumTop + 34, 214, sumTop + 34, 0.6);
 
     if (q.notes) {
-      fillRgb(54, 59, 62);
-      drawText("TERMS & NOTES", 40, summaryStartTop + 10, 8.5, true);
-      fillRgb(71, 85, 105);
-      const noteLines = wrapPdfText(q.notes, 54).slice(0, 5);
-      noteLines.forEach((nl, i) => {
-        drawText(nl, 40, summaryStartTop + 24 + i * 12, 8.5, false);
+      fillRgb(55, 65, 81);
+      drawText("NOTES", 44, sumTop + 50, 7.5, true);
+      fillRgb(75, 85, 99);
+      wrapPdfText(q.notes, 44).slice(0, 3).forEach((nl, idx) => {
+        drawText(nl, 44, sumTop + 61 + idx * 10, 7.5, false);
       });
     }
 
-    let totY = summaryStartTop;
-    fillRgb(71, 85, 105);
-    drawText("Subtotal:", 375, totY + 12, 9.5, false);
-    fillRgb(30, 41, 59);
-    drawTextRight(formatQuoteCurrency(q.subtotal, q.currency), 564, totY + 12, 9.5, true);
-    totY += 18;
+    let rY = sumTop;
+    const summaryRows = [
+      { label: "SHIPPING", value: formatQuoteCurrency(0, currency) },
+      { label: "SUBTOTAL", value: formatQuoteCurrency(subtotalExcl, currency) },
+      { label: "SUBTOTAL (excl. tax)", value: formatQuoteCurrency(subtotalExcl, currency) },
+      { label: "GST 14%", value: formatQuoteCurrency(vatAmount, currency) },
+      { label: "TOTAL", value: formatQuoteCurrency(grandTotal, currency), bold: true, shaded: true },
+      { label: "Amount Due", value: formatQuoteCurrency(grandTotal, currency), bold: true }
+    ];
 
-    if (q.discount > 0) {
-      fillRgb(185, 28, 28);
-      drawText("Discount:", 375, totY + 12, 9.5, false);
-      drawTextRight("- " + formatQuoteCurrency(q.discount, q.currency), 564, totY + 12, 9.5, true);
-      totY += 18;
-    }
+    summaryRows.forEach((row) => {
+      const rowH = row.shaded ? 20 : 17;
+      if (row.shaded) {
+        fillRgb(243, 244, 246);
+        rectFill(336, rY, 236, rowH);
+      }
+      const bl = rY + (row.shaded ? 13.5 : 11.5);
+      fillRgb(17, 24, 39);
+      drawText(row.label, 342, bl, row.bold ? 8.8 : 8, Boolean(row.bold));
+      drawTextRight(row.value, 568, bl, row.bold ? 9 : 8.2, Boolean(row.bold));
+      strokeRgb(229, 231, 235);
+      drawLine(336, rY + rowH, 572, rY + rowH, 0.5);
+      rY += rowH;
+    });
 
-    if (q.includeVat) {
-      fillRgb(71, 85, 105);
-      drawText("VAT (14%):", 375, totY + 12, 9.5, false);
-      fillRgb(30, 41, 59);
-      drawTextRight(formatQuoteCurrency(q.vatAmount, q.currency), 564, totY + 12, 9.5, true);
-      totY += 20;
-    } else {
-      totY += 4;
-    }
+    const policyTop = Math.max(rY + 18, 646);
+    strokeRgb(229, 231, 235);
+    drawLine(40, policyTop - 8, 572, policyTop - 8, 0.6);
 
-    fillRgb(30, 64, 175);
-    rectFill(368, totY, 204, 26);
-    fillRgb(255, 255, 255);
-    drawText("TOTAL:", 378, totY + 17, 10.5, true);
-    drawTextRight(formatQuoteCurrency(q.grandTotal, q.currency), 564, totY + 17, 11, true);
+    fillRgb(17, 24, 39);
+    drawText("RETURN POLICY", 40, policyTop + 4, 7.8, true);
+    fillRgb(75, 85, 99);
+    const rpLines = wrapPdfText(RETURN_POLICY_TEXT, 112);
+    rpLines.forEach((line, idx) => {
+      drawText(line, 40, policyTop + 15 + idx * 9.5, 7.2, false);
+    });
+
+    const nrTop = policyTop + 15 + rpLines.length * 9.5 + 8;
+    fillRgb(17, 24, 39);
+    drawText("NON-RETURNABLE ITEMS", 40, nrTop, 7.8, true);
+    fillRgb(75, 85, 99);
+    const nrLines = wrapPdfText(NON_RETURNABLE_TEXT, 112);
+    nrLines.forEach((line, idx) => {
+      drawText(line, 40, nrTop + 11 + idx * 9.5, 7.2, false);
+    });
 
     pages.push(ops);
 

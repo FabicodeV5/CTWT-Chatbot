@@ -157,6 +157,7 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
               type: 'object',
               properties: {
                 name: { type: 'string', description: 'Exact product title from search_products.' },
+                sku: { type: 'string', description: 'Optional product SKU from search_products if available.' },
                 quantity: { type: 'number', description: 'Quantity requested (integer >= 1).' },
                 unitPrice: { type: 'number', description: 'Verified unit price in GYD from search_products.' },
               },
@@ -322,6 +323,7 @@ export async function generateAgentReply(params: {
           const validItems = rawItems
             .map((it: any) => ({
               name: String(it?.name || '').trim(),
+              sku: typeof it?.sku === 'string' ? it.sku.trim() : '',
               quantity: Math.max(1, Math.round(Number(it?.quantity) || 1)),
               unitPrice: Math.max(0, Number(it?.unitPrice) || 0),
             }))
@@ -339,7 +341,7 @@ export async function generateAgentReply(params: {
             if (!conv?.wa_user_id) {
               result = { error: 'Could not find customer WhatsApp number for this conversation.' };
             } else {
-              const quoteNumber = `QT-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+              const quoteNumber = `QT${Math.floor(1000 + Math.random() * 9000)}`;
               const customerName =
                 (typeof args.customerName === 'string' && args.customerName.trim()) ||
                 conv.customer_name ||
@@ -355,8 +357,7 @@ export async function generateAgentReply(params: {
                   ? rawPhone
                   : `+${rawPhone}`
                 : '-';
-              const defaultNotes =
-                'Prices and availability are subject to confirmation at purchase. Pickup available at Lot 4 Mandela Ave or Giftland Mall, Georgetown.';
+              const defaultNotes = undefined;
 
               const pdf = await buildOfficialQuotePdf({
                 quoteNumber,
