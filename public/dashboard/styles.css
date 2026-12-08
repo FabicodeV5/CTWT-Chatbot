@@ -1022,3 +1022,231 @@ html, body {
   }
 }
 
+/* --- CTWT Mobile Viewport & Modal Containment Fix v21 --- */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+/* Style ALL modal inputs uniformly (including Quote line items, discount, and notes outside .modal-grid) */
+.modal-card input:not([type="checkbox"]):not([type="radio"]),
+.modal-card select,
+.modal-card textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  background: #ffffff;
+  color: var(--text);
+}
+
+.modal-card .quote-discount-wrap input {
+  width: 96px;
+  padding: 6px 8px;
+}
+
+.modal-card label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+
+.modal-card .checkbox-label {
+  display: inline-flex;
+  margin-bottom: 0;
+  color: var(--text);
+}
+
+@media (max-width: 768px) {
+  /* 1. Fix Admin Panel right-edge overflow: constrain grid tracks to minmax(0, 1fr) */
+  #admin-view:not(.hidden) {
+    width: 100% !important;
+    max-width: 100vw !important;
+    padding: 12px !important;
+    overflow-x: hidden !important;
+  }
+
+  .admin-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .admin-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    padding: 12px !important;
+    overflow: hidden;
+  }
+
+  .kpi-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+
+  .kpi-box {
+    min-width: 0 !important;
+    padding: 8px 6px !important;
+  }
+
+  .kpi-label {
+    font-size: 9.5px !important;
+    line-height: 1.2;
+    letter-spacing: 0.01em;
+    overflow-wrap: anywhere;
+  }
+
+  .kpi-box strong {
+    font-size: 13.5px !important;
+  }
+
+  /* 2x2 filter pills so "This Month" and "All Time" never clip */
+  .sales-range-group {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    width: 100% !important;
+  }
+
+  .sales-range-btn {
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 7px 6px !important;
+    font-size: 12px !important;
+  }
+
+  .table-wrap {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .staff-form-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .staff-form-grid > * {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+
+  /* 2. Fix Quote & Sale Modals clipping on left/right edges */
+  .modal-backdrop:not(.hidden) {
+    align-items: flex-end !important;
+    justify-content: stretch !important;
+    padding: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+  }
+
+  .modal-card,
+  .modal-card.modal-card-wide {
+    width: 100% !important;
+    max-width: 100vw !important;
+    min-width: 0 !important;
+    max-height: 92dvh !important;
+    margin: 0 !important;
+    padding: 16px 14px calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+    border-radius: 16px 16px 0 0 !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+
+  .modal-header {
+    gap: 10px;
+    align-items: flex-start;
+  }
+
+  .modal-header h3 {
+    font-size: 16px !important;
+    line-height: 1.25;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .modal-card .subtitle {
+    word-break: break-word;
+    font-size: 12px;
+    margin-bottom: 12px;
+  }
+
+  .modal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .modal-grid > div {
+    min-width: 0 !important;
+  }
+
+  /* Full width for Customer & Company in Quote modal; compact 2-col for Quote#/Validity & Currency/Branch */
+  #quote-form .modal-grid > div:nth-child(1),
+  #quote-form .modal-grid > div:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  /* Clean mobile Quote Line Item card: Row 1 = Product, Row 2 = [Qty | Unit Price | X], Row 3 = Line Total */
+  .quote-item-row {
+    display: grid !important;
+    grid-template-columns: 76px minmax(0, 1fr) 36px !important;
+    gap: 6px !important;
+    padding: 8px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .quote-item-row .q-desc {
+    grid-column: 1 / -1 !important;
+  }
+
+  .quote-item-row button {
+    grid-column: 3 !important;
+    grid-row: 2 !important;
+    width: 36px !important;
+    height: 38px !important;
+    padding: 0 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .quote-item-row .quote-item-total {
+    grid-column: 1 / -1 !important;
+    text-align: right !important;
+    padding-top: 2px;
+    font-size: 12.5px;
+  }
+
+  .quote-summary-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .quote-tax-controls {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  /* Ensure Inbox & Chat containers never exceed 100vw either */
+  .workspace,
+  .sidebar,
+  .chat-panel,
+  .chat-container,
+  .chat-header,
+  .message-list,
+  .reply-form {
+    max-width: 100vw !important;
+    min-width: 0 !important;
+  }
+}
+
