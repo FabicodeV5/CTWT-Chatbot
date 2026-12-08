@@ -7,10 +7,15 @@ export const authRouter = Router();
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 10,
+  max: 40,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Too many login attempts. Please try again in 15 minutes.' },
+  validate: false,
+  keyGenerator: (req) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    return `login:${req.ip || 'unknown'}:${email}`;
+  },
+  message: { error: 'Too many login attempts for this account. Please try again in 15 minutes.' },
 });
 
 

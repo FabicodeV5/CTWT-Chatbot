@@ -609,10 +609,32 @@
     }
   }
 
+  let pollInFlight = false;
+  let visibilityBound = false;
+
+  async function safePollTick(force = false) {
+    if (pollInFlight) return;
+    if (!force && document.hidden) return;
+    pollInFlight = true;
+    try {
+      await pollOnce();
+    } finally {
+      pollInFlight = false;
+    }
+  }
+
   function startPolling() {
     stopPolling();
-    pollOnce();
-    state.pollTimer = setInterval(pollOnce, POLL_MS);
+    if (!visibilityBound) {
+      visibilityBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && state.pollTimer) {
+          safePollTick(true);
+        }
+      });
+    }
+    safePollTick(true);
+    state.pollTimer = setInterval(() => safePollTick(false), POLL_MS);
   }
 
   function stopPolling() {
@@ -2924,7 +2946,7 @@
   } else {
     bindSalesControls();
   }
-  setInterval(bindSalesControls, 1500);
+  setTimeout(bindSalesControls, 400);
 })();
 
 

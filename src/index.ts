@@ -25,17 +25,27 @@ app.use(helmet({
 }));
 
 const webhookLimiter = rateLimit({
-windowMs: 60 * 1000,
-max: 120,
-standardHeaders: true,
-legacyHeaders: false,
+  windowMs: 60 * 1000,
+  max: 240,
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: false,
 });
 
 const crmLimiter = rateLimit({
-windowMs: 15 * 60 * 1000,
-max: 120,
-standardHeaders: true,
-legacyHeaders: false,
+  windowMs: 60 * 1000,
+  max: 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: false,
+  keyGenerator: (req) => {
+    const authHeader = String(req.headers.authorization || '').trim();
+    if (authHeader.length > 24) {
+      // Bucket each authenticated session token independently even on shared store Wi-Fi
+      return `tok:${authHeader.slice(-32)}`;
+    }
+    return `ip:${req.ip || 'unknown'}`;
+  },
 });
 app.use(
   express.json({
