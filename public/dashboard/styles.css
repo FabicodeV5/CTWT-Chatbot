@@ -1250,3 +1250,402 @@ html, body {
   }
 }
 
+/* --- CTWT Premium Executive UI Theme v22 --- */
+:root {
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --border: #e2e8f0;
+  --border-subtle: #f1f5f9;
+  --text: #0f172a;
+  --muted: #64748b;
+  --topbar-bg: #0f172a;
+  --topbar-surface: #1e293b;
+  --primary: #1d4ed8;
+  --primary-hover: #1e40af;
+  --primary-soft: #eff6ff;
+  --bot-bg: #f8fafc;
+  --bot-border: #e2e8f0;
+  --staff-bg: #eff6ff;
+  --staff-border: #bfdbfe;
+  --customer-bg: #ffffff;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 20px 40px -12px rgba(15, 23, 42, 0.22), 0 8px 16px -6px rgba(15, 23, 42, 0.1);
+  --ring: 0 0 0 3.5px rgba(29, 78, 216, 0.16);
+}
+
+body {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: var(--text);
+  background: var(--bg);
+  letter-spacing: -0.01em;
+}
+
+h1, h2, h3, h4 {
+  letter-spacing: -0.022em;
+  color: #0f172a;
+}
+
+/* Smooth modern scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.25);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+/* Eliminate ugly browser black focus outlines -> crisp SaaS glow ring */
+input, select, textarea, button {
+  font-family: inherit;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease, transform 0.08s ease;
+}
+
+input:focus,
+select:focus,
+textarea:focus,
+.modal-card input:focus,
+.modal-card select:focus,
+.modal-card textarea:focus {
+  outline: none !important;
+  border-color: var(--primary) !important;
+  box-shadow: var(--ring) !important;
+  background: #ffffff !important;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Executive Buttons */
+.btn-primary {
+  background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+  box-shadow: 0 1px 2px rgba(29, 78, 216, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #1d4ed8 0%, #1e40af 100%);
+  box-shadow: 0 4px 10px rgba(29, 78, 216, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.btn-secondary,
+.btn-xs {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+  border-radius: 9px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  font-weight: 600;
+}
+.btn-secondary:hover:not(:disabled),
+.btn-xs:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+/* Login Screen Luxury Polish */
+.login-view {
+  background: radial-gradient(circle at 20% 20%, #1e3a8a 0%, #0f172a 55%, #020617 100%) !important;
+}
+.login-card {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 4px solid #3b82f6;
+  border-radius: 18px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.45);
+}
+
+/* Deep Slate-Navy Topbar with Subtle Glow */
+.topbar {
+  background: linear-gradient(180deg, #0f172a 0%, #152033 100%) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 4px 16px rgba(2, 6, 23, 0.18);
+}
+
+.nav-tabs {
+  background: rgba(255, 255, 255, 0.06);
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 2px !important;
+}
+.nav-tab {
+  border: none !important;
+  background: transparent !important;
+  border-radius: 7px !important;
+  color: #94a3b8 !important;
+  font-weight: 600;
+}
+.nav-tab.active {
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 1px 4px rgba(37, 99, 235, 0.45);
+}
+
+.btn-ghost,
+.push-btn {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #e2e8f0 !important;
+  border-radius: 8px !important;
+  font-weight: 500;
+}
+.btn-ghost:hover,
+.push-btn:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+.btn-ghost.alerts-on,
+.push-btn.enabled {
+  background: rgba(16, 185, 129, 0.16) !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
+  color: #6ee7b7 !important;
+}
+
+/* Sidebar & Segmented Filter Pills */
+.sidebar {
+  background: #ffffff;
+  border-right: 1px solid var(--border);
+}
+.sidebar-controls {
+  background: #ffffff;
+  padding: 12px 14px;
+  border-bottom: 1px solid #f1f5f9;
+}
+#search-input {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+
+.filter-row {
+  background: #f1f5f9;
+  padding: 3px;
+  border-radius: 10px;
+  gap: 2px;
+}
+.filter-btn {
+  border: none !important;
+  background: transparent;
+  border-radius: 7px;
+  font-weight: 600;
+  color: #64748b;
+  padding: 6px 8px;
+}
+.filter-btn.active {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+.conv-item {
+  margin: 4px 8px;
+  border-radius: 12px;
+  border-bottom: none;
+  padding: 11px 12px;
+}
+.conv-item:hover {
+  background: #f8fafc;
+}
+.conv-item.active {
+  background: #eff6ff;
+  border-left: none;
+  box-shadow: inset 0 0 0 1px #bfdbfe;
+}
+
+/* Chat Panel & Frosted Header */
+.chat-panel {
+  background: radial-gradient(circle at top right, #f8fafc 0%, #eef2f6 100%) !important;
+}
+
+.chat-header {
+  background: rgba(255, 255, 255, 0.88) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+.mode-pill {
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  border: 1px solid transparent;
+}
+.mode-pill.bot {
+  background: #eef2ff;
+  color: #3730a3;
+  border-color: #c7d2fe;
+}
+.mode-pill.human {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+/* Refined Chat Bubbles (Executive Indigo for Staff, Crisp White for Customer) */
+.msg-bubble {
+  border-radius: 16px;
+  padding: 10px 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  line-height: 1.48;
+}
+.msg-row.customer .msg-bubble {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-top-left-radius: 4px;
+}
+.msg-row.bot .msg-bubble {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-top-right-radius: 4px;
+}
+.msg-row.staff .msg-bubble {
+  background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+  border: 1px solid #bfdbfe;
+  color: #0f172a;
+  border-top-right-radius: 4px;
+}
+
+.reply-form {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid #e2e8f0;
+}
+
+#reply-input {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  border-radius: 12px;
+}
+
+.btn-attach {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+  border-radius: 11px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+.btn-attach:hover:not(:disabled) {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: var(--primary);
+}
+
+/* Admin Cards, Tabular KPIs & Clean Segmented Sales Range Pills */
+.admin-card {
+  border-radius: 16px !important;
+  border: 1px solid rgba(226, 232, 240, 0.9) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+
+.kpi-box {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.kpi-box strong,
+.sale-total-box,
+.quote-item-total,
+.admin-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Replace harsh black outline on Today/Week/Month/All with iOS/Linear Segmented Control */
+.sales-range-group {
+  background: #f1f5f9;
+  padding: 4px;
+  border-radius: 11px;
+  border: 1px solid #e2e8f0;
+}
+
+.sales-range-btn {
+  border: none !important;
+  outline: none !important;
+  background: transparent !important;
+  color: #64748b !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+.sales-range-btn.active {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  outline: none !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+}
+
+.admin-table th {
+  background: #f8fafc;
+  color: #64748b;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+/* Frosted Modal Backdrop & Native Bottom-Sheet Feel on Mobile */
+.modal-backdrop {
+  background: rgba(15, 23, 42, 0.48) !important;
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+.modal-card {
+  border-radius: 18px;
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  box-shadow: var(--shadow-lg);
+}
+
+.modal-card input:not([type="checkbox"]):not([type="radio"]),
+.modal-card select,
+.modal-card textarea {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.quote-item-row {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.quote-summary-bar {
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+@media (max-width: 768px) {
+  /* Native bottom-sheet grab handle pill */
+  .modal-card::before {
+    content: "";
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    margin: -4px auto 12px;
+  }
+
+  .modal-card,
+  .modal-card.modal-card-wide {
+    border-radius: 22px 22px 0 0 !important;
+    box-shadow: 0 -12px 32px rgba(15, 23, 42, 0.22) !important;
+  }
+}
+
