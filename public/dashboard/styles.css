@@ -133,7 +133,7 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Ro
 .sale-total-box { padding: 9px 10px; border-radius: 8px; background: var(--primary-soft); border: 1px solid #bfdbfe; color: var(--primary); font-weight: 700; font-size: 14px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 
-.audio-msg-wrap { display: flex; align-items: center; gap: 8px; min-width: 220px; }
+.audio-msg-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 210px; max-width: 100%; }
 .wa-audio-player { width: 250px; max-width: 100%; height: 36px; }
 .btn-audio-load { background: var(--primary); color: #fff; border: none; border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .btn-audio-load:hover { background: var(--primary-hover); }
@@ -810,3 +810,215 @@ html.has-session-token #login-view {
 html.has-session-token #app-view.hidden {
   display: flex !important;
 }
+
+/* --- CTWT Mobile Layout Polish v20 --- */
+html, body {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+.app-shell {
+  height: 100vh;
+  height: 100dvh;
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+#reply-input {
+  min-width: 0;
+}
+
+.chat-actions {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  /* 1. Slim, non-overflowing Topbar */
+  .topbar {
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px !important;
+    gap: 6px !important;
+  }
+
+  .topbar-left {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .topbar-logo {
+    height: 30px !important;
+  }
+
+  .brand-text {
+    display: none !important;
+  }
+
+  .topbar-right {
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  .nav-tab,
+  .btn-ghost,
+  .push-btn {
+    padding: 4px 8px !important;
+    font-size: 11.5px !important;
+    border-radius: 6px;
+  }
+
+  /* 2. Two-tier Mobile Chat Header (zero horizontal overflow) */
+  .chat-header {
+    padding: 8px 10px !important;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px !important;
+  }
+
+  .chat-header > div:first-of-type {
+    flex: 1;
+    min-width: 0;
+  }
+
+  #chat-customer-name {
+    font-size: 14.5px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #chat-customer-meta {
+    font-size: 11px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .chat-actions {
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px !important;
+  }
+
+  #chat-mode-badge {
+    grid-column: 1 / -1;
+    justify-self: start;
+    font-size: 11px;
+    padding: 2px 8px;
+  }
+
+  #open-quote-btn,
+  #record-sale-btn,
+  #toggle-mode-btn {
+    width: 100%;
+    min-height: 34px;
+    padding: 5px 6px !important;
+    font-size: 11.5px !important;
+    line-height: 1.15;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+
+  /* 3. Fix double-shrunk chat bubbles & audio width */
+  .msg-row {
+    max-width: 88% !important;
+  }
+
+  .msg-bubble {
+    max-width: 100% !important;
+    padding: 9px 11px;
+    font-size: 13.5px;
+  }
+
+  .audio-msg-wrap {
+    min-width: 0;
+    width: min(235px, 74vw);
+  }
+
+  .wa-audio-player {
+    width: 100% !important;
+  }
+
+  /* 4. Single-row WhatsApp-style Reply Composer */
+  .reply-options {
+    margin-bottom: 6px;
+    font-size: 11.5px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .reply-input-row {
+    gap: 6px !important;
+    align-items: flex-end;
+  }
+
+  .btn-attach {
+    width: 40px;
+    height: 40px;
+    padding: 0 !important;
+    font-size: 16px !important;
+    border-radius: 10px;
+  }
+
+  .btn-attach .attach-label {
+    display: none;
+  }
+
+  #reply-input {
+    min-width: 0;
+    height: 40px;
+    min-height: 40px;
+    max-height: 104px;
+    padding: 9px 11px;
+    line-height: 1.3;
+    border-radius: 10px;
+  }
+
+  #send-btn {
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 10px;
+    flex-shrink: 0;
+  }
+
+  /* 5. Clean 2-column Quote Modal Footer & Admin Sales Toolbar */
+  .quote-modal-actions {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .quote-modal-actions #send-quote-btn {
+    grid-column: 1 / -1;
+    order: -1;
+    padding: 11px 14px;
+  }
+
+  .quote-modal-actions #cancel-quote-btn {
+    grid-column: 1 / -1;
+  }
+
+  .sales-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sales-range-group {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .sales-range-btn {
+    text-align: center;
+    padding: 6px 4px;
+    font-size: 11.5px;
+  }
+
+  .sales-export-btn {
+    width: 100%;
+  }
+}
+
