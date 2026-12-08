@@ -11,7 +11,11 @@ export interface QuoteItemInput {
 export interface QuotePdfInput {
   quoteNumber: string;
   customerName: string;
+  customerPhone?: string;
   customerCompany?: string;
+  advisorName?: string;
+  advisorEmail?: string;
+  branch?: string;
   currency: 'GYD' | 'USD';
   validDays: number;
   includeVat?: boolean;
@@ -20,21 +24,53 @@ export interface QuotePdfInput {
   items: QuoteItemInput[];
 }
 
-function formatMoney(amount: number, currency: string): string {
-  const safe = Number.isFinite(amount) ? amount : 0;
-  return `${currency} ${safe.toLocaleString('en-US', {
+function formatQuoteCurrency(amount: number, currency: string): string {
+  const num = Number.isFinite(amount) ? amount : 0;
+  return `${currency} ${num.toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 }
 
-function guyanaDateString(offsetDays = 0): string {
+function wrapPdfText(text: string, maxChars: number): string[] {
+  const words = String(text || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!words.length) return [''];
+  const lines: string[] = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i++) {
+    if ((current + ' ' + words[i]).length <= maxChars) {
+      current += ' ' + words[i];
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
+function guyanaDateFormatted(offsetDays = 0): string {
   const ms = Date.now() - 4 * 60 * 60 * 1000 + offsetDays * 86400 * 1000;
   const d = new Date(ms);
-  const yyyy = d.getUTCFullYear();
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(d.getUTCDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${months[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+}
+
+function readPngDimensions(filePath: string): { width: number; height: number } | null {
+  try {
+    const buf = fs.readFileSync(filePath);
+    if (buf.length >= 24 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+      const width = buf.readUInt32BE(16);
+      const height = buf.readUInt32BE(20);
+      if (width > 0 && height > 0) return { width, height };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
 }
 
 export async function buildOfficialQuotePdf(input: QuotePdfInput): Promise<{
@@ -46,15 +82,17 @@ export async function buildOfficialQuotePdf(input: QuotePdfInput): Promise<{
   const currency = input.currency || 'GYD';
   const validDays = Math.max(1, Math.min(90, Math.round(input.validDays || 7)));
   const discount = Math.max(0, Number(input.discount) || 0);
+  const issueDate = guyanaDateFormatted(0);
+  const validUntil = guyanaDateFormatted(validDays);
 
   const normalizedItems = input.items.map((it) => {
     const qty = Math.max(1, Math.round(Number(it.quantity) || 1));
-    const unit = Math.max(0, Number(it.unitPrice) || 0);
+    const unitPrice = Math.max(0, Number(it.unitPrice) || 0);
     return {
-      name: String(it.name || 'Item').trim(),
-      quantity: qty,
-      unitPrice: unit,
-      lineTotal: qty * unit,
+      description: String(it.name || 'Product').trim(),
+      qty,
+      unitPrice,
+      lineTotal: qty * unitPrice,
     };
   });
 
@@ -63,137 +101,215 @@ export async function buildOfficialQuotePdf(input: QuotePdfInput): Promise<{
   const vatAmount = input.includeVat ? taxable * 0.14 : 0;
   const grandTotal = taxable + vatAmount;
 
+  // Use the exact same logo file as /dashboard/logo.png in app.js
+  const logoPath = path.resolve(process.cwd(), 'public/dashboard/logo.png');
+  const hasLogo = fs.existsSync(logoPath);
+  const logoDims = hasLogo ? readPngDimensions(logoPath) || { width: 300, height: 100 } : null;
+
   const buffer = await new Promise<Buffer>((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'LETTER', margin: 40 });
+    const W = 612;
+    const doc = new PDFDocument({
+      size: 'LETTER',
+      margin: 0,
+      bufferPages: true,
+    });
+
     const chunks: Buffer[] = [];
     doc.on('data', (c: Buffer) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    // Header band
-    doc.rect(0, 0, 612, 92).fill('#0f172a');
-
-    // Logo
-    const logoLight = path.resolve(process.cwd(), 'public/dashboard/logo-light.png');
-    const logoDark = path.resolve(process.cwd(), 'public/dashboard/logo.png');
-    const logoPath = fs.existsSync(logoLight) ? logoLight : fs.existsSync(logoDark) ? logoDark : null;
-
-    if (logoPath) {
-      try {
-        doc.image(logoPath, 40, 18, { fit: [150, 56] });
-      } catch {
-        doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(15).text('C.T. Williams Technologies Inc.', 40, 28);
-      }
-    } else {
-      doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(15).text('C.T. Williams Technologies Inc.', 40, 28);
-    }
-
-    // Right header title
-    doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(20).text('QUOTATION', 350, 22, {
-      width: 222,
-      align: 'right',
-    });
-    doc.font('Helvetica').fontSize(9.5).fillColor('#cbd5e1');
-    doc.text(`Quote #: ${input.quoteNumber}`, 350, 48, { width: 222, align: 'right' });
-    doc.text(`Date: ${guyanaDateString(0)}  |  Valid Until: ${guyanaDateString(validDays)}`, 300, 63, {
-      width: 272,
-      align: 'right',
-    });
-
-    // Company & Customer info
-    let y = 112;
-    doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(10).text('C.T. Williams Technologies Inc.', 40, y);
-    doc.font('Helvetica').fontSize(8.5).fillColor('#475569');
-    doc.text('Lot 4 Mandela Avenue, Georgetown, Guyana', 40, y + 14);
-    doc.text('Giftland Mall, Georgetown, Guyana', 40, y + 26);
-    doc.text('Web: https://ctwtech.store  |  WhatsApp: +592 647-0099', 40, y + 38);
-
-    doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(10).text('PREPARED FOR:', 340, y);
-    doc.font('Helvetica').fontSize(9.5).fillColor('#1e293b');
-    doc.text(input.customerName || 'Valued Customer', 340, y + 14, { width: 232 });
-    if (input.customerCompany) {
-      doc.fillColor('#475569').fontSize(8.5).text(input.customerCompany, 340, y + 28, { width: 232 });
-    }
-
-    // Table header
-    y = 182;
-    doc.rect(40, y, 532, 24).fill('#1e293b');
-    doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(9);
-    doc.text('ITEM / DESCRIPTION', 48, y + 7, { width: 265 });
-    doc.text('QTY', 318, y + 7, { width: 42, align: 'center' });
-    doc.text('UNIT PRICE', 365, y + 7, { width: 95, align: 'right' });
-    doc.text('TOTAL', 465, y + 7, { width: 100, align: 'right' });
-
-    y += 28;
-    doc.font('Helvetica').fontSize(9);
-
-    normalizedItems.forEach((item, idx) => {
-      if (y > 640) {
-        doc.addPage();
-        y = 48;
-      }
-      const textHeight = doc.heightOfString(item.name, { width: 265 });
-      const rowHeight = Math.max(22, textHeight + 10);
-
-      if (idx % 2 === 1) {
-        doc.rect(40, y - 3, 532, rowHeight).fill('#f8fafc');
-      }
-
-      doc.fillColor('#0f172a').font('Helvetica').text(item.name, 48, y + 2, { width: 265 });
-      doc.text(String(item.quantity), 318, y + 2, { width: 42, align: 'center' });
-      doc.text(formatMoney(item.unitPrice, currency), 365, y + 2, { width: 95, align: 'right' });
-      doc.font('Helvetica-Bold').text(formatMoney(item.lineTotal, currency), 465, y + 2, {
-        width: 100,
-        align: 'right',
-      });
-
-      y += rowHeight;
-      doc.moveTo(40, y - 2).lineTo(572, y - 2).lineWidth(0.5).strokeColor('#e2e8f0').stroke();
-    });
-
-    // Totals block
-    y += 14;
-    if (y > 650) {
-      doc.addPage();
-      y = 48;
-    }
-
-    const drawTotalRow = (label: string, val: string, bold = false) => {
-      doc.fillColor('#334155').font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5);
-      doc.text(label, 355, y, { width: 105, align: 'right' });
-      doc.fillColor('#0f172a').text(val, 465, y, { width: 100, align: 'right' });
-      y += 16;
+    // Match app.js baseline coordinates (PDFKit places text by top ascender ~ baseline - 0.78*size)
+    const drawText = (
+      txt: string,
+      x: number,
+      baselineTop: number,
+      size = 10,
+      bold = false,
+      color = '#1e293b'
+    ) => {
+      doc
+        .font(bold ? 'Helvetica-Bold' : 'Helvetica')
+        .fontSize(size)
+        .fillColor(color)
+        .text(String(txt ?? ''), x, baselineTop - size * 0.78, { lineBreak: false });
     };
 
-    drawTotalRow('Subtotal:', formatMoney(subtotal, currency), false);
-    if (discount > 0) {
-      drawTotalRow('Discount:', `- ${formatMoney(discount, currency)}`, false);
-    }
-    if (input.includeVat) {
-      drawTotalRow('VAT (14%):', formatMoney(vatAmount, currency), false);
+    const drawTextRight = (
+      txt: string,
+      rightX: number,
+      baselineTop: number,
+      size = 10,
+      bold = false,
+      color = '#1e293b'
+    ) => {
+      const s = String(txt ?? '');
+      doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).fillColor(color);
+      const w = doc.widthOfString(s);
+      doc.text(s, Math.max(36, rightX - w), baselineTop - size * 0.78, { lineBreak: false });
+    };
+
+    const drawLine = (x1: number, y1: number, x2: number, y2: number, color: string, lw = 0.6) => {
+      doc.save().lineWidth(lw).strokeColor(color).moveTo(x1, y1).lineTo(x2, y2).stroke().restore();
+    };
+
+    const drawPageHeader = (isContinuation: boolean): number => {
+      // Top blue accent bar (rgb 30, 64, 175)
+      doc.rect(0, 0, W, 10).fill('#1e40af');
+
+      let leftTop = 30;
+      if (hasLogo && logoDims && !isContinuation) {
+        const maxH = 44;
+        const maxW = 155;
+        let drawW = (logoDims.width / logoDims.height) * maxH;
+        let drawH = maxH;
+        if (drawW > maxW) {
+          drawW = maxW;
+          drawH = (logoDims.height / logoDims.width) * maxW;
+        }
+        try {
+          doc.rect(40, 24, drawW, drawH).fill('#ffffff');
+          doc.image(logoPath, 40, 24, { width: drawW, height: drawH });
+          leftTop = 28 + drawH + 10;
+        } catch {
+          leftTop = 30;
+        }
+      }
+
+      drawText('C.T. WILLIAMS TECHNOLOGIES INC.', 40, leftTop, 11, true, '#1e40af');
+      drawText('Shaping The Future Today', 40, leftTop + 13, 8.5, true, '#64748b');
+      drawText(input.branch || 'Lot 4 Mandela Ave, Georgetown, Guyana', 40, leftTop + 26, 8.5, false, '#475569');
+      drawText('Tel: +592 227-4247 / 227-4111  |  www.ctwtech.com', 40, leftTop + 38, 8.5, false, '#475569');
+
+      drawTextRight('QUOTATION', 572, 38, 20, true, '#1e40af');
+      drawTextRight('Quote #: ' + input.quoteNumber, 572, 58, 10, true, '#333333');
+      drawTextRight('Date: ' + issueDate, 572, 73, 9, false, '#475569');
+      drawTextRight('Valid Until: ' + validUntil, 572, 86, 9, false, '#475569');
+      drawTextRight('Currency: ' + currency, 572, 99, 9, true, '#475569');
+
+      return Math.max(leftTop + 52, 116);
+    };
+
+    const drawTableHeader = (topY: number): number => {
+      doc.rect(40, topY, 532, 22).fill('#363b3e');
+      drawText('#', 48, topY + 14.5, 9, true, '#ffffff');
+      drawText('DESCRIPTION / PRODUCT', 72, topY + 14.5, 9, true, '#ffffff');
+      drawTextRight('QTY', 368, topY + 14.5, 9, true, '#ffffff');
+      drawTextRight('UNIT PRICE', 465, topY + 14.5, 9, true, '#ffffff');
+      drawTextRight('LINE TOTAL', 564, topY + 14.5, 9, true, '#ffffff');
+      return topY + 22;
+    };
+
+    let curY = drawPageHeader(false);
+
+    // PREPARED FOR & PREPARED BY boxes
+    doc.save().lineWidth(0.6);
+    doc.rect(40, curY, 258, 68).fillAndStroke('#f8fafc', '#cbd5e1');
+    doc.rect(314, curY, 258, 68).fillAndStroke('#f8fafc', '#cbd5e1');
+    doc.restore();
+
+    drawText('PREPARED FOR', 50, curY + 15, 8.5, true, '#1e40af');
+    drawText('PREPARED BY', 324, curY + 15, 8.5, true, '#1e40af');
+
+    drawText((input.customerName || 'Valued Customer').slice(0, 42), 50, curY + 30, 10, true, '#1e293b');
+    drawText('WhatsApp: ' + (input.customerPhone || '-'), 50, curY + 44, 8.8, false, '#475569');
+    if (input.customerCompany) {
+      drawText(input.customerCompany.slice(0, 46), 50, curY + 57, 8.5, false, '#475569');
     }
 
-    y += 4;
-    doc.rect(345, y - 4, 227, 26).fill('#0f172a');
-    doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(10.5);
-    doc.text('GRAND TOTAL:', 355, y + 3, { width: 105, align: 'right' });
-    doc.text(formatMoney(grandTotal, currency), 465, y + 3, { width: 100, align: 'right' });
-    y += 38;
+    drawText((input.advisorName || 'CTWT Sales Advisor').slice(0, 42), 324, curY + 30, 10, true, '#1e293b');
+    if (input.advisorEmail) {
+      drawText(input.advisorEmail.slice(0, 46), 324, curY + 44, 8.8, false, '#475569');
+    }
+    drawText('C.T. Williams Technologies Inc.', 324, curY + 57, 8.5, false, '#475569');
+
+    curY += 82;
+    curY = drawTableHeader(curY);
+
+    normalizedItems.forEach((item, idx) => {
+      const descLines = wrapPdfText(item.description, 46).slice(0, 3);
+      const rowH = Math.max(24, 10 + descLines.length * 12);
+
+      if (curY + rowH > 620) {
+        doc.addPage();
+        curY = drawPageHeader(true) + 8;
+        curY = drawTableHeader(curY);
+      }
+
+      if (idx % 2 === 1) {
+        doc.rect(40, curY, 532, rowH).fill('#f8fafc');
+      }
+      drawLine(40, curY + rowH, 572, curY + rowH, '#e2e8f0', 0.5);
+
+      drawText(String(idx + 1), 48, curY + 15, 9, false, '#333333');
+      descLines.forEach((line, lIdx) => {
+        drawText(line, 72, curY + 15 + lIdx * 11.5, 9, lIdx === 0, '#333333');
+      });
+
+      drawTextRight(String(item.qty), 368, curY + 15, 9, false, '#333333');
+      drawTextRight(formatQuoteCurrency(item.unitPrice, currency), 465, curY + 15, 9, false, '#333333');
+      drawTextRight(formatQuoteCurrency(item.lineTotal, currency), 564, curY + 15, 9, true, '#333333');
+
+      curY += rowH;
+    });
+
+    if (curY + 130 > 730) {
+      doc.addPage();
+      curY = drawPageHeader(true) + 12;
+    }
+
+    curY += 14;
+    const summaryStartTop = curY;
 
     if (input.notes) {
-      doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(9).text('Notes:', 40, y);
-      doc.fillColor('#475569').font('Helvetica').fontSize(8.5).text(input.notes, 40, y + 13, { width: 532 });
-      y += 36;
+      drawText('TERMS & NOTES', 40, summaryStartTop + 10, 8.5, true, '#363b3e');
+      const noteLines = wrapPdfText(input.notes, 54).slice(0, 5);
+      noteLines.forEach((nl, i) => {
+        drawText(nl, 40, summaryStartTop + 24 + i * 12, 8.5, false, '#475569');
+      });
     }
 
-    // Footer
-    doc.fillColor('#64748b').font('Helvetica').fontSize(8);
-    doc.text(
-      `Prices and stock availability are subject to confirmation at the time of purchase. Valid for ${validDays} days. Thank you for choosing C.T. Williams Technologies Inc.`,
-      40,
-      732,
-      { width: 532, align: 'center' }
-    );
+    let totY = summaryStartTop;
+    drawText('Subtotal:', 375, totY + 12, 9.5, false, '#475569');
+    drawTextRight(formatQuoteCurrency(subtotal, currency), 564, totY + 12, 9.5, true, '#1e293b');
+    totY += 18;
+
+    if (discount > 0) {
+      drawText('Discount:', 375, totY + 12, 9.5, false, '#b91c1c');
+      drawTextRight('- ' + formatQuoteCurrency(discount, currency), 564, totY + 12, 9.5, true, '#b91c1c');
+      totY += 18;
+    }
+
+    if (input.includeVat) {
+      drawText('VAT (14%):', 375, totY + 12, 9.5, false, '#475569');
+      drawTextRight(formatQuoteCurrency(vatAmount, currency), 564, totY + 12, 9.5, true, '#1e293b');
+      totY += 20;
+    } else {
+      totY += 4;
+    }
+
+    doc.rect(368, totY, 204, 26).fill('#1e40af');
+    drawText('TOTAL:', 378, totY + 17, 10.5, true, '#ffffff');
+    drawTextRight(formatQuoteCurrency(grandTotal, currency), 564, totY + 17, 11, true, '#ffffff');
+
+    // Draw identical footer on every buffered page
+    const range = doc.bufferedPageRange();
+    const totalPages = range.count;
+    for (let i = 0; i < totalPages; i++) {
+      doc.switchToPage(range.start + i);
+      drawLine(40, 742, 572, 742, '#cbd5e1', 0.6);
+      drawText(
+        'Thank you for choosing C.T. Williams Technologies Inc. - Shaping The Future Today',
+        40,
+        756,
+        8,
+        false,
+        '#64748b'
+      );
+      if (totalPages > 1) {
+        drawTextRight(`Page ${i + 1} of ${totalPages}`, 572, 756, 8, false, '#64748b');
+      }
+    }
 
     doc.end();
   });

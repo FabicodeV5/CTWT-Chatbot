@@ -349,14 +349,29 @@ export async function generateAgentReply(params: {
                   ? args.customerCompany.trim()
                   : undefined;
 
+              const rawPhone = String(conv.wa_user_id || '').trim();
+              const formattedPhone = rawPhone
+                ? rawPhone.startsWith('+')
+                  ? rawPhone
+                  : `+${rawPhone}`
+                : '-';
+              const defaultNotes =
+                'Prices and availability are subject to confirmation at purchase. Pickup available at Lot 4 Mandela Ave or Giftland Mall, Georgetown.';
+
               const pdf = await buildOfficialQuotePdf({
                 quoteNumber,
                 customerName,
+                customerPhone: formattedPhone,
                 customerCompany,
+                advisorName: 'CTWT Sales Advisor',
+                branch: 'Lot 4 Mandela Ave, Georgetown, Guyana',
                 currency: 'GYD',
                 validDays: 7,
                 includeVat: Boolean(args.includeVat),
-                notes: typeof args.notes === 'string' ? args.notes.trim() : undefined,
+                notes:
+                  typeof args.notes === 'string' && args.notes.trim()
+                    ? args.notes.trim()
+                    : defaultNotes,
                 items: validItems,
               });
 
