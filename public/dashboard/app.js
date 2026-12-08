@@ -288,12 +288,53 @@
   function renderMessages(scrollToBottom = false) {
     const list = els.messageList;
     const wasNearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-    list.textContent = '';
-    for (const m of state.messages) {
+    const convId = String(state.activeConversation?.id || '');
+    if (list.dataset.convId !== convId) {
+      list.textContent = '';
+      list.dataset.convId = convId;
+    }
+    const existingRows = new Map();
+    for (const child of Array.from(list.children)) {
+      if (child.dataset && child.dataset.msgKey) {
+        existingRows.set(child.dataset.msgKey, child);
+      }
+    }
+    const seenKeys = new Set();
+    let cursorNode = list.firstElementChild;
+    for (let idx = 0; idx < state.messages.length; idx++) {
+      const m = state.messages[idx];
+      const msgKey = String(
+        m.id ||
+        m.whatsapp_message_id ||
+        `${m.created_at || ''}_${m.sender || ''}_${idx}`
+      );
+      const msgSig = `${m.body || m.content || ''}|${m.tool_calls?.transcript || ''}|${m.tool_calls?.mediaId || ''}`;
+      seenKeys.add(msgKey);
+      const prevRow = existingRows.get(msgKey);
+      const activeAudio = prevRow ? prevRow.querySelector('audio') : null;
+      if (prevRow && (prevRow.dataset.msgSig === msgSig || (activeAudio && !activeAudio.paused))) {
+        if (prevRow === cursorNode) {
+          cursorNode = cursorNode.nextElementSibling;
+        } else {
+          list.insertBefore(prevRow, cursorNode);
+        }
+        continue;
+      }
+      if (prevRow) {
+        if (prevRow === cursorNode) {
+          cursorNode = cursorNode.nextElementSibling;
+        }
+        if (prevRow.parentNode === list) {
+          list.removeChild(prevRow);
+        }
+        existingRows.delete(msgKey);
+      }
       const senderType = m.sender === 'customer' ? 'customer' : m.sender === 'bot' ? 'bot' : 'staff';
       const dir = m.direction === 'in' || senderType === 'customer' ? 'in' : 'out';
       const row = document.createElement('div');
       row.className = `msg-row ${dir} ${senderType}`;
+      row.dataset.msgKey = msgKey;
+      row.dataset.msgSig = msgSig;
       const meta = document.createElement('div');
       meta.className = 'msg-meta';
       const tag = document.createElement('span');
@@ -315,6 +356,7 @@
         if (audioBlobCache.has(mediaId)) {
           const audioEl = document.createElement('audio');
           audioEl.controls = true;
+          audioEl.preload = 'auto';
           audioEl.className = 'wa-audio-player';
           audioEl.src = audioBlobCache.get(mediaId);
           audioWrap.appendChild(audioEl);
@@ -329,16 +371,18 @@
             try {
               const res = await apiFetch(`/crm/media/${encodeURIComponent(mediaId)}`);
               if (!res.ok) throw new Error('Audio unavailable');
-              const blob = await res.blob();
+              const arrayBuf = await res.arrayBuffer();
+              const cleanMime = (res.headers.get('content-type') || 'audio/ogg').split(';')[0].trim();
+              const blob = new Blob([arrayBuf], { type: cleanMime || 'audio/ogg' });
               const blobUrl = URL.createObjectURL(blob);
               audioBlobCache.set(mediaId, blobUrl);
               const audioEl = document.createElement('audio');
               audioEl.controls = true;
-              audioEl.autoplay = true;
+              audioEl.preload = 'auto';
               audioEl.className = 'wa-audio-player';
               audioEl.src = blobUrl;
-              audioWrap.textContent = '';
-              audioWrap.appendChild(audioEl);
+              loadBtn.replaceWith(audioEl);
+              audioEl.play().catch(() => {});
             } catch {
               loadBtn.disabled = false;
               loadBtn.textContent = 'Failed to load audio (retry)';
@@ -486,7 +530,12 @@
         bubble.textContent = m.body || '';
       }
       row.append(meta, bubble);
-      list.appendChild(row);
+      list.insertBefore(row, cursorNode);
+    }
+    for (const [k, oldEl] of existingRows.entries()) {
+      if (!seenKeys.has(k) && oldEl.parentNode === list) {
+        list.removeChild(oldEl);
+      }
     }
     if (scrollToBottom || wasNearBottom) list.scrollTop = list.scrollHeight;
   }

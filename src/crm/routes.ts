@@ -596,6 +596,8 @@ crmRouter.get('/admin/sales-summary', async (req: CrmRequest, res: Response) => 
   }
 });
 
+const mediaProxyCache = new Map<string, { buffer: Buffer; contentType: string; expiresAt: number }>();
+
 crmRouter.get('/media/:mediaId', async (req: CrmRequest, res: Response) => {
   const mediaId = String(req.params.mediaId || '').trim();
   if (!mediaId) {
@@ -610,28 +612,72 @@ crmRouter.get('/media/:mediaId', async (req: CrmRequest, res: Response) => {
   }
 
   try {
-    const metaRes = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(mediaId)}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const metaJson: any = await metaRes.json().catch(() => ({}));
-    if (!metaRes.ok || !metaJson?.url) {
-      res.status(404).json({ error: 'Media not found or expired on WhatsApp' });
-      return;
+    const now = Date.now();
+    let cached = mediaProxyCache.get(mediaId);
+    if (cached && cached.expiresAt <= now) {
+      mediaProxyCache.delete(mediaId);
+      cached = undefined;
     }
 
-    const fileRes = await fetch(metaJson.url, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!fileRes.ok) {
-      res.status(502).json({ error: 'Failed to download media from WhatsApp' });
-      return;
+    if (!cached) {
+      const metaRes = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(mediaId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const metaJson: any = await metaRes.json().catch(() => ({}));
+      if (!metaRes.ok || !metaJson?.url) {
+        res.status(404).json({ error: 'Media not found or expired on WhatsApp' });
+        return;
+      }
+
+      const fileRes = await fetch(metaJson.url, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!fileRes.ok) {
+        res.status(502).json({ error: 'Failed to download media from WhatsApp' });
+        return;
+      }
+
+      const rawType = (fileRes.headers.get('content-type') || metaJson.mime_type || 'audio/ogg')
+        .split(';')[0]
+        .trim();
+      const contentType = rawType === 'audio/opus' ? 'audio/ogg' : rawType || 'audio/ogg';
+      const buffer = Buffer.from(await fileRes.arrayBuffer());
+
+      // Keep cache bounded to 15 recent files (10 min TTL)
+      if (mediaProxyCache.size >= 15) {
+        const oldestKey = mediaProxyCache.keys().next().value;
+        if (oldestKey) mediaProxyCache.delete(oldestKey);
+      }
+      cached = { buffer, contentType, expiresAt: now + 10 * 60 * 1000 };
+      mediaProxyCache.set(mediaId, cached);
     }
 
-    const contentType = fileRes.headers.get('content-type') || metaJson.mime_type || 'audio/ogg';
-    const arrayBuffer = await fileRes.arrayBuffer();
-    res.setHeader('Content-Type', contentType);
+    const total = cached.buffer.length;
+    res.setHeader('Content-Type', cached.contentType);
+    res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Cache-Control', 'private, max-age=3600');
-    res.send(Buffer.from(arrayBuffer));
+
+    const rangeHeader = req.headers.range;
+    if (rangeHeader && rangeHeader.startsWith('bytes=')) {
+      const [startStr, endStr] = rangeHeader.replace(/bytes=/, '').split('-');
+      const start = Math.max(0, parseInt(startStr, 10) || 0);
+      const end = endStr ? Math.min(total - 1, parseInt(endStr, 10)) : total - 1;
+
+      if (start >= total || start > end) {
+        res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
+        return;
+      }
+
+      const chunk = cached.buffer.subarray(start, end + 1);
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+      res.setHeader('Content-Length', String(chunk.length));
+      res.end(chunk);
+      return;
+    }
+
+    res.setHeader('Content-Length', String(total));
+    res.end(cached.buffer);
   } catch (err) {
     console.error('❌ [GET /crm/media/:mediaId] Error:', err);
     res.status(500).json({ error: 'Failed to proxy WhatsApp media' });
