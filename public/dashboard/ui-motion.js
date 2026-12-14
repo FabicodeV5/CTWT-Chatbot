@@ -567,6 +567,109 @@
     syncIdentity();
   }
 
+  // --- 8. Shimmer Skeleton Loaders (Inbox, Chat & Admin Tables) ---
+  function buildConversationSkeletons(count = 6) {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < count; i++) {
+      const row = document.createElement('div');
+      row.className = 'skel-conv-item';
+      row.setAttribute('aria-hidden', 'true');
+      row.innerHTML = `
+        <div class="skel skel-avatar"></div>
+        <div class="skel-conv-body">
+          <div class="skel-row-between">
+            <div class="skel skel-line" style="width:${52 + (i % 3) * 14}%"></div>
+            <div class="skel skel-line-xs" style="width:36px"></div>
+          </div>
+          <div class="skel skel-line-sm" style="width:${70 + (i % 2) * 18}%"></div>
+          <div class="skel-pill-row">
+            <div class="skel skel-pill" style="width:42px"></div>
+            <div class="skel skel-pill" style="width:68px"></div>
+          </div>
+        </div>
+      `;
+      frag.appendChild(row);
+    }
+    return frag;
+  }
+
+  function buildMessageSkeletons() {
+    const frag = document.createDocumentFragment();
+    const layout = [
+      { dir: 'in', w: '56%', h: 46 },
+      { dir: 'out', w: '48%', h: 38 },
+      { dir: 'in', w: '64%', h: 62 },
+      { dir: 'out', w: '42%', h: 38 },
+      { dir: 'in', w: '50%', h: 44 },
+    ];
+    layout.forEach((item) => {
+      const row = document.createElement('div');
+      row.className = `skel-msg-row ${item.dir}`;
+      row.setAttribute('aria-hidden', 'true');
+      row.innerHTML = `
+        <div class="skel skel-line-xs" style="width:74px"></div>
+        <div class="skel skel-bubble" style="width:${item.w};height:${item.h}px"></div>
+      `;
+      frag.appendChild(row);
+    });
+    return frag;
+  }
+
+  function buildTableSkeletonRows(cols, rows = 3) {
+    const frag = document.createDocumentFragment();
+    for (let r = 0; r < rows; r++) {
+      const tr = document.createElement('tr');
+      tr.className = 'skel-table-row';
+      tr.setAttribute('aria-hidden', 'true');
+      for (let c = 0; c < cols; c++) {
+        const td = document.createElement('td');
+        const bar = document.createElement('div');
+        bar.className = 'skel skel-line-sm';
+        bar.style.width = c === 0 ? '72%' : c === cols - 1 ? '55%' : '48%';
+        td.appendChild(bar);
+        tr.appendChild(td);
+      }
+      frag.appendChild(tr);
+    }
+    return frag;
+  }
+
+  function setupSkeletonLoaders() {
+    // 1. Initial conversation list skeleton
+    const convList = document.getElementById('conversation-list');
+    if (convList && convList.children.length === 0) {
+      convList.appendChild(buildConversationSkeletons(6));
+    }
+
+    // 2. Instant message thread skeleton when switching conversations
+    const msgList = document.getElementById('message-list');
+    convList?.addEventListener(
+      'click',
+      (e) => {
+        const item = e.target.closest('.conv-item');
+        if (!item || item.classList.contains('active') || !msgList) return;
+        msgList.textContent = '';
+        msgList.appendChild(buildMessageSkeletons());
+      },
+      true
+    );
+
+    // 3. Admin tables initial loading skeletons
+    const tableConfigs = [
+      { id: 'advisor-sales-body', cols: 5, rows: 3 },
+      { id: 'recent-sales-body', cols: 4, rows: 3 },
+      { id: 'staff-table-body', cols: 5, rows: 3 },
+    ];
+    tableConfigs.forEach(({ id, cols, rows }) => {
+      const tbody = document.getElementById(id);
+      if (!tbody) return;
+      if (/loading/i.test(tbody.textContent || '')) {
+        tbody.textContent = '';
+        tbody.appendChild(buildTableSkeletonRows(cols, rows));
+      }
+    });
+  }
+
   function bootMotion() {
     attachSlidingPill('.nav-tabs', '.nav-tab', 7);
     attachSlidingPill('.filter-row', '.filter-btn', 7);
@@ -579,6 +682,7 @@
     setupComposerAutoGrow();
     enhanceTopbarActions();
     setupAccountDropdown();
+    setupSkeletonLoaders();
   }
 
   if (document.readyState === 'loading') {
