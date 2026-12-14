@@ -354,6 +354,22 @@
     topbarRight.prepend(btn);
   }
 
+  // --- 5. Composer Auto-Grow Textarea ---
+  function setupComposerAutoGrow() {
+    const input = document.getElementById('reply-input');
+    const form = document.getElementById('reply-form');
+    if (!input) return;
+
+    const resize = () => {
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 140) + 'px';
+    };
+
+    input.addEventListener('input', resize);
+    form?.addEventListener('submit', () => setTimeout(resize, 0));
+    resize();
+  }
+
   function bootMotion() {
     attachSlidingPill('.nav-tabs', '.nav-tab', 7);
     attachSlidingPill('.filter-row', '.filter-btn', 7);
@@ -363,6 +379,7 @@
     setupJumpToLatest();
     setupAnimatedKpis();
     setupThemeToggle();
+    setupComposerAutoGrow();
   }
 
   if (document.readyState === 'loading') {

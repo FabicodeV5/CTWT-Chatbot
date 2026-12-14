@@ -2815,3 +2815,272 @@ button:active:not(:disabled) {
   background: rgba(245, 158, 11, 0.2) !important;
   color: #fcd34d !important;
 }
+
+
+/* === UI PREMIUM V28: FLOATING 2-TIER COMPOSER & TOGGLE SWITCH === */
+.reply-form {
+  background: transparent !important;
+  border-top: none !important;
+  padding: 6px 18px 16px !important;
+}
+
+.composer-card {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #d8e0ea;
+  border-radius: 16px;
+  padding: 10px 12px 8px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.composer-card:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 6px 22px rgba(37, 99, 235, 0.12), 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.composer-card #reply-input {
+  width: 100% !important;
+  min-height: 26px !important;
+  max-height: 140px !important;
+  height: auto !important;
+  padding: 4px 6px 10px !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  font-size: 14px !important;
+  line-height: 1.5 !important;
+  color: #0f172a !important;
+  resize: none !important;
+}
+
+.composer-card #reply-input::placeholder {
+  color: #94a3b8 !important;
+}
+
+.composer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.composer-tools-left,
+.composer-tools-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.composer-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.composer-tool-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.composer-divider {
+  width: 1px;
+  height: 18px;
+  background: #e2e8f0;
+  margin: 0 4px;
+}
+
+/* Switch moderno estilo iOS/Linear */
+.composer-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  padding: 3px 6px;
+  border-radius: 9px;
+  transition: background-color 150ms ease;
+}
+
+.composer-switch:hover {
+  background: #f8fafc;
+}
+
+.composer-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.switch-track {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: background-color 180ms ease;
+  flex-shrink: 0;
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.composer-switch input:checked + .switch-track {
+  background: #2563eb;
+}
+
+.composer-switch input:checked + .switch-track .switch-thumb {
+  transform: translateX(14px);
+}
+
+.switch-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.composer-hint {
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.composer-send-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.composer-send-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #1d4ed8 0%, #1e40af 100%);
+}
+
+.composer-send-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.composer-tools-right .reply-status {
+  font-size: 12px;
+  font-weight: 500;
+  max-width: 200px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Dark mode para la tarjeta del compositor */
+:root[data-theme="dark"] .reply-form {
+  background: transparent !important;
+  border-top: none !important;
+}
+
+:root[data-theme="dark"] .composer-card {
+  background: #111827;
+  border-color: #243249;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme="dark"] .composer-card:focus-within {
+  border-color: #3b82f6;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), 0 0 0 3px rgba(59, 130, 246, 0.22);
+}
+
+:root[data-theme="dark"] .composer-card #reply-input {
+  color: #f8fafc !important;
+}
+
+:root[data-theme="dark"] .composer-toolbar {
+  border-top-color: #1e293b;
+}
+
+:root[data-theme="dark"] .composer-tool-btn {
+  color: #94a3b8;
+}
+
+:root[data-theme="dark"] .composer-tool-btn:hover {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+:root[data-theme="dark"] .composer-divider {
+  background: #1e293b;
+}
+
+:root[data-theme="dark"] .composer-switch:hover {
+  background: #1e293b;
+}
+
+:root[data-theme="dark"] .switch-track {
+  background: #334155;
+}
+
+:root[data-theme="dark"] .switch-label {
+  color: #94a3b8;
+}
+
+:root[data-theme="dark"] .composer-hint {
+  background: #0f172a;
+  border-color: #1e293b;
+  color: #64748b;
+}
+
+@media (max-width: 768px) {
+  .reply-form {
+    padding: 6px 10px max(10px, env(safe-area-inset-bottom)) !important;
+  }
+  .composer-card {
+    border-radius: 14px;
+    padding: 8px 10px 7px;
+  }
+  .composer-tool-btn .attach-label,
+  .composer-hint {
+    display: none;
+  }
+  .composer-tool-btn {
+    padding: 0 8px;
+  }
+  .switch-label {
+    font-size: 11.5px;
+  }
+}
