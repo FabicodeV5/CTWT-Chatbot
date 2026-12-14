@@ -331,9 +331,10 @@
 
     const syncUi = () => {
       const isDark = document.documentElement.dataset.theme === 'dark';
-      btn.innerHTML = isDark
+      const icon = isDark
         ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>'
         : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+      btn.innerHTML = icon + '<span class="menu-item-label">' + (isDark ? 'Light Mode' : 'Dark Mode') + '</span>';
       btn.title = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
       btn.setAttribute('aria-label', btn.title);
       const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -404,6 +405,121 @@
     cleanPushEmoji();
   }
 
+  // --- 7. Executive Account Dropdown Menu ---
+  function setupAccountDropdown() {
+    const topbarRight = document.querySelector('.topbar-right');
+    if (!topbarRight || document.getElementById('account-menu-wrap')) return;
+
+    const wrap = document.createElement('div');
+    wrap.id = 'account-menu-wrap';
+    wrap.className = 'account-menu-wrap';
+
+    const trigger = document.createElement('button');
+    trigger.id = 'account-menu-trigger';
+    trigger.type = 'button';
+    trigger.className = 'account-trigger';
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.innerHTML = `
+      <span class="account-avatar" id="account-avatar">ST</span>
+      <span class="account-name" id="account-trigger-name">Account</span>
+      <svg class="account-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="6 9 12 15 18 9"></polyline>
+      </svg>
+    `;
+
+    const panel = document.createElement('div');
+    panel.id = 'account-menu-panel';
+    panel.className = 'account-menu-panel';
+    panel.setAttribute('role', 'menu');
+
+    const header = document.createElement('div');
+    header.className = 'account-menu-header';
+
+    const prefLabel = document.createElement('div');
+    prefLabel.className = 'account-menu-section';
+    prefLabel.textContent = 'Preferences';
+
+    const prefGroup = document.createElement('div');
+    prefGroup.className = 'account-menu-group';
+
+    const divider = document.createElement('div');
+    divider.className = 'account-menu-divider';
+
+    const acctLabel = document.createElement('div');
+    acctLabel.className = 'account-menu-section';
+    acctLabel.textContent = 'Account';
+
+    const acctGroup = document.createElement('div');
+    acctGroup.className = 'account-menu-group';
+
+    const staffBadge = document.getElementById('staff-badge');
+    const themeBtn = document.getElementById('theme-toggle-btn');
+    const alertsBtn = document.getElementById('alerts-btn');
+    const pushBtn = document.getElementById('push-btn');
+    const pwdBtn = document.getElementById('change-pwd-btn');
+    const logoutBtn = document.getElementById('logout-btn');
+
+    if (staffBadge) header.appendChild(staffBadge);
+    if (themeBtn) { themeBtn.classList.add('account-menu-item'); prefGroup.appendChild(themeBtn); }
+    if (alertsBtn) { alertsBtn.classList.add('account-menu-item'); prefGroup.appendChild(alertsBtn); }
+    if (pushBtn) { pushBtn.classList.add('account-menu-item'); prefGroup.appendChild(pushBtn); }
+    if (pwdBtn) {
+      pwdBtn.classList.add('account-menu-item');
+      pwdBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg><span>Change Password</span>';
+      acctGroup.appendChild(pwdBtn);
+    }
+    if (logoutBtn) {
+      logoutBtn.classList.add('account-menu-item', 'account-menu-danger');
+      logoutBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg><span>Sign Out</span>';
+      acctGroup.appendChild(logoutBtn);
+    }
+
+    // Quitar el divisor viejo de la topbar si existía
+    topbarRight.querySelector('.topbar-divider')?.remove();
+
+    panel.append(header, prefLabel, prefGroup, divider, acctLabel, acctGroup);
+    wrap.append(trigger, panel);
+    topbarRight.appendChild(wrap);
+
+    const setOpen = (open) => {
+      wrap.classList.toggle('open', open);
+      trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setOpen(!wrap.classList.contains('open'));
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!wrap.contains(e.target)) setOpen(false);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    });
+
+    pwdBtn?.addEventListener('click', () => setOpen(false));
+    logoutBtn?.addEventListener('click', () => setOpen(false));
+
+    // Sincronizar avatar e iniciales desde #staff-badge
+    const syncIdentity = () => {
+      const raw = (staffBadge?.textContent || '').trim();
+      const nameOnly = raw.replace(/\s*\([^)]*\)\s*$/, '').trim() || 'Account';
+      const avatarEl = document.getElementById('account-avatar');
+      const nameEl = document.getElementById('account-trigger-name');
+      if (nameEl) nameEl.textContent = nameOnly;
+      if (avatarEl) avatarEl.textContent = getInitials(nameOnly);
+    };
+
+    if (staffBadge) {
+      const obs = new MutationObserver(syncIdentity);
+      obs.observe(staffBadge, { childList: true, characterData: true, subtree: true });
+    }
+    syncIdentity();
+  }
+
   function bootMotion() {
     attachSlidingPill('.nav-tabs', '.nav-tab', 7);
     attachSlidingPill('.filter-row', '.filter-btn', 7);
@@ -415,6 +531,7 @@
     setupThemeToggle();
     setupComposerAutoGrow();
     enhanceTopbarActions();
+    setupAccountDropdown();
   }
 
   if (document.readyState === 'loading') {
