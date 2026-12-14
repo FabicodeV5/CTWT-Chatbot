@@ -104,6 +104,10 @@
     mo.observe(container, { attributes: true, subtree: true, attributeFilter: ['class'] });
 
     window.addEventListener('resize', () => syncActive(true));
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => syncActive(true));
+      ro.observe(container);
+    }
     requestAnimationFrame(() => syncActive(true));
     setTimeout(() => syncActive(true), 250);
   }
@@ -315,6 +319,41 @@
     });
   }
 
+  // --- 4. Dark Mode Toggle (persisted in localStorage) ---
+  function setupThemeToggle() {
+    const topbarRight = document.querySelector('.topbar-right');
+    if (!topbarRight || document.getElementById('theme-toggle-btn')) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'theme-toggle-btn';
+    btn.type = 'button';
+    btn.className = 'btn-ghost theme-toggle-btn';
+
+    const syncUi = () => {
+      const isDark = document.documentElement.dataset.theme === 'dark';
+      btn.textContent = isDark ? '☀️' : '🌙';
+      btn.title = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+      btn.setAttribute('aria-label', btn.title);
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0f172a' : '#1e2429');
+    };
+
+    btn.addEventListener('click', () => {
+      const nextDark = document.documentElement.dataset.theme !== 'dark';
+      if (nextDark) {
+        document.documentElement.dataset.theme = 'dark';
+        localStorage.setItem('ctwt_inbox_theme_v1', 'dark');
+      } else {
+        delete document.documentElement.dataset.theme;
+        localStorage.setItem('ctwt_inbox_theme_v1', 'light');
+      }
+      syncUi();
+    });
+
+    syncUi();
+    topbarRight.prepend(btn);
+  }
+
   function bootMotion() {
     attachSlidingPill('.nav-tabs', '.nav-tab', 7);
     attachSlidingPill('.filter-row', '.filter-btn', 7);
@@ -323,6 +362,7 @@
     enhanceConversationAvatars();
     setupJumpToLatest();
     setupAnimatedKpis();
+    setupThemeToggle();
   }
 
   if (document.readyState === 'loading') {
