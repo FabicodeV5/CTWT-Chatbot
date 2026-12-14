@@ -8,7 +8,9 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "sync": "tsx src/shopify/run-sync.ts",
-    "sync:public": "tsx src/shopify/run-public-sync.ts"
+    "sync:public": "tsx src/shopify/run-public-sync.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

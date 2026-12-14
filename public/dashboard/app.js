@@ -2812,6 +2812,138 @@
     }
   });
 
+  // --- Workspace Persistence ("Resume Where You Left Off" per Staff Account) ---
+  const WORKSPACE_PREFIX = 'ctwt_inbox_workspace_v1:';
+  let pendingRestoreConvId = null;
+
+  function getWorkspaceKey() {
+    const staffKey = state.session?.staff?.id || state.session?.staff?.email || '';
+    return staffKey ? WORKSPACE_PREFIX + staffKey : null;
+  }
+
+  function loadWorkspaceState() {
+    const key = getWorkspaceKey();
+    if (!key) return { selectedId: null, filter: 'all', tab: 'inbox', drafts: {} };
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return {
+        selectedId: typeof parsed?.selectedId === 'string' ? parsed.selectedId : null,
+        filter: ['all', 'unread', 'human', 'bot'].includes(parsed?.filter) ? parsed.filter : 'all',
+        tab: parsed?.tab === 'admin' ? 'admin' : 'inbox',
+        drafts: parsed?.drafts && typeof parsed.drafts === 'object' ? parsed.drafts : {},
+      };
+    } catch {
+      return { selectedId: null, filter: 'all', tab: 'inbox', drafts: {} };
+    }
+  }
+
+  function updateWorkspaceState(patch) {
+    const key = getWorkspaceKey();
+    if (!key) return;
+    try {
+      const current = loadWorkspaceState();
+      localStorage.setItem(key, JSON.stringify({ ...current, ...patch }));
+    } catch {}
+  }
+
+  function saveDraftForConversation(convId, text) {
+    if (!convId) return;
+    const current = loadWorkspaceState();
+    const drafts = { ...(current.drafts || {}) };
+    if (text && text.trim()) {
+      drafts[convId] = text;
+      const keys = Object.keys(drafts);
+      if (keys.length > 30) delete drafts[keys[0]];
+    } else {
+      delete drafts[convId];
+    }
+    updateWorkspaceState({ drafts });
+  }
+
+  els.filterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      updateWorkspaceState({ filter: btn.dataset.filter || 'all' });
+    });
+  });
+
+  els.replyInput?.addEventListener('input', () => {
+    if (state.selectedId) {
+      saveDraftForConversation(state.selectedId, els.replyInput.value);
+    }
+  });
+
+  const _prevSwitchTabForWorkspace = switchTab;
+  switchTab = function (tab) {
+    _prevSwitchTabForWorkspace(tab);
+    updateWorkspaceState({ tab: tab === 'admin' ? 'admin' : 'inbox' });
+  };
+
+  const _prevFetchMessagesForWorkspace = fetchMessages;
+  fetchMessages = async function (conversationId, scroll = false) {
+    if (scroll && conversationId === state.selectedId && els.replyInput && els.replyInput.value === '') {
+      saveDraftForConversation(conversationId, '');
+    }
+    return _prevFetchMessagesForWorkspace(conversationId, scroll);
+  };
+
+  const _prevSelectConvForWorkspace = selectConversation;
+  selectConversation = async function (conversationId) {
+    const prevId = state.selectedId;
+    if (prevId && prevId !== conversationId && els.replyInput) {
+      saveDraftForConversation(prevId, els.replyInput.value);
+    }
+    updateWorkspaceState({ selectedId: conversationId });
+    const ws = loadWorkspaceState();
+    if (els.replyInput && prevId !== conversationId) {
+      els.replyInput.value = ws.drafts?.[conversationId] || '';
+    }
+    return _prevSelectConvForWorkspace(conversationId);
+  };
+
+  const _prevShowAppForWorkspace = showApp;
+  showApp = function () {
+    const ws = loadWorkspaceState();
+    state.filter = ws.filter || 'all';
+    els.filterBtns.forEach((b) => {
+      b.classList.toggle('active', (b.dataset.filter || 'all') === state.filter);
+    });
+    pendingRestoreConvId = pendingDeepLinkConvId ? null : ws.selectedId;
+
+    _prevShowAppForWorkspace();
+
+    const canOpenAdmin =
+      state.session?.staff?.role === 'admin' && !adminEls.navTabs?.classList.contains('hidden');
+    if (!pendingDeepLinkConvId && ws.tab === 'admin' && canOpenAdmin) {
+      _prevSwitchTabForWorkspace('admin');
+    } else {
+      _prevSwitchTabForWorkspace('inbox');
+    }
+  };
+
+  const _prevRenderConvsForWorkspace = renderConversations;
+  renderConversations = function () {
+    _prevRenderConvsForWorkspace();
+    if (!pendingDeepLinkConvId && !state.selectedId && pendingRestoreConvId) {
+      const targetId = pendingRestoreConvId;
+      pendingRestoreConvId = null;
+      if (state.conversations.some((c) => c.id === targetId)) {
+        selectConversation(targetId);
+      }
+    }
+  };
+
+  const _prevSignOutForWorkspace = signOut;
+  signOut = function () {
+    pendingRestoreConvId = null;
+    if (els.replyInput) els.replyInput.value = '';
+    els.chatContainer?.classList.add('hidden');
+    els.emptyState?.classList.remove('hidden');
+    _prevSignOutForWorkspace();
+  };
+  els.logoutBtn?.removeEventListener('click', _prevSignOutForWorkspace);
+  els.logoutBtn?.addEventListener('click', () => signOut());
+
     init();
 })();
 

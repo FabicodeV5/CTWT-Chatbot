@@ -29,10 +29,17 @@ const refreshSchema = z.object({
   refreshToken: z.string().min(10, 'refreshToken is required'),
 });
 
+let warnedServiceKeyFallback = false;
+
 function getSupabaseAuthConfig() {
   const url = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const anonKey = process.env.SUPABASE_ANON_KEY || '';
+  if (!anonKey && !warnedServiceKeyFallback && process.env.NODE_ENV !== 'test') {
+    warnedServiceKeyFallback = true;
+    console.warn('⚠️ [auth] SUPABASE_ANON_KEY not set — falling back to service key for /auth/v1/token.');
+  }
   const apiKey =
-    process.env.SUPABASE_ANON_KEY ||
+    anonKey ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_SERVICE_KEY ||
     '';

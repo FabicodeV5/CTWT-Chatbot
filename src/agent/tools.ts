@@ -2,6 +2,20 @@ import { sendWhatsAppText, sendWhatsAppDirectUtility } from '../whatsapp/client.
 import { supabase } from '../db/supabase.js';
 import { env } from '../config/env.js';
 
+export function tokenizeProductSearch(rawQuery: string): string[] {
+  return rawQuery
+    .trim()
+    .split(/\s+/)
+    .map((t) => t.replace(/[,()"'\\%_]/g, '').trim())
+    .filter((t) => t.length >= 2);
+}
+
+export function buildProductSearchOrClause(token: string): string {
+  const safeToken = token.replace(/[,()"'\\%_]/g, '').trim();
+  const pattern = `"%${safeToken}%"`;
+  return `title.ilike.${pattern},vendor.ilike.${pattern},product_type.ilike.${pattern},description.ilike.${pattern}`;
+}
+
 export async function searchProducts(params: {
   query: string;
   maxPrice?: number;
@@ -43,15 +57,9 @@ export async function searchProducts(params: {
     .limit(limit);
 
   if (cleanQuery) {
-    const tokens = cleanQuery
-      .split(/\s+/)
-      .map((t) => t.replace(/[,()]/g, "").trim())
-      .filter((t) => t.length >= 2);
+    const tokens = tokenizeProductSearch(cleanQuery);
     for (const token of tokens) {
-      const pattern = `%${token}%`;
-      dbQuery = dbQuery.or(
-        `title.ilike.${pattern},vendor.ilike.${pattern},product_type.ilike.${pattern},description.ilike.${pattern}`
-      );
+      dbQuery = dbQuery.or(buildProductSearchOrClause(token));
     }
   }
 
