@@ -341,8 +341,7 @@
       if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0f172a' : '#1e2429');
     };
 
-    btn.addEventListener('click', () => {
-      const nextDark = document.documentElement.dataset.theme !== 'dark';
+    const applyTheme = (nextDark) => {
       if (nextDark) {
         document.documentElement.dataset.theme = 'dark';
         localStorage.setItem('ctwt_inbox_theme_v1', 'dark');
@@ -351,6 +350,54 @@
         localStorage.setItem('ctwt_inbox_theme_v1', 'light');
       }
       syncUi();
+    };
+
+    btn.addEventListener('click', (e) => {
+      const nextDark = document.documentElement.dataset.theme !== 'dark';
+
+      if (prefersReducedMotion()) {
+        applyTheme(nextDark);
+        return;
+      }
+
+      // Native View Transitions API: GPU-accelerated radial reveal from click point
+      if (typeof document.startViewTransition === 'function') {
+        const rect = btn.getBoundingClientRect();
+        const x = e.clientX || rect.left + rect.width / 2;
+        const y = e.clientY || rect.top + rect.height / 2;
+        const endRadius = Math.hypot(
+          Math.max(x, window.innerWidth - x),
+          Math.max(y, window.innerHeight - y)
+        );
+
+        const transition = document.startViewTransition(() => {
+          applyTheme(nextDark);
+        });
+
+        transition.ready.then(() => {
+          document.documentElement.animate(
+            {
+              clipPath: [
+                `circle(0px at ${x}px ${y}px)`,
+                `circle(${endRadius}px at ${x}px ${y}px)`,
+              ],
+            },
+            {
+              duration: 480,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              pseudoElement: '::view-transition-new(root)',
+            }
+          );
+        }).catch(() => {});
+        return;
+      }
+
+      // Fallback for browsers without View Transitions: smooth surface fade
+      document.documentElement.classList.add('theme-transitioning');
+      applyTheme(nextDark);
+      setTimeout(() => {
+        document.documentElement.classList.remove('theme-transitioning');
+      }, 320);
     });
 
     syncUi();
