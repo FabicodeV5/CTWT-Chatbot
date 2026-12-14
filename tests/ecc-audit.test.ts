@@ -58,7 +58,7 @@ test('No permite open-redirect con doble slash //evil.com', async () => {
   assert.notEqual(res.headers.get('location'), '//evil.com');
 });
 
-test('Assets criticos de PWA responden con Cache-Control no-cache y bundle v=26', async () => {
+test('Assets criticos de PWA responden con Cache-Control no-cache y bundle v=27', async () => {
   for (const asset of ['/dashboard/', '/dashboard/sw.js', '/dashboard/manifest.json']) {
     const res = await fetch(`${baseUrl}${asset}`);
     assert.equal(res.status, 200, `Fallo carga de ${asset}`);
@@ -66,8 +66,8 @@ test('Assets criticos de PWA responden con Cache-Control no-cache y bundle v=26'
     assert.match(cc, /no-cache/i, `${asset} debe incluir no-cache (recibio: ${cc})`);
     if (asset === '/dashboard/') {
       const html = await res.text();
-      assert.match(html, /app\.js\?v=26/);
-      assert.match(html, /ui-motion\.js\?v=26/);
+      assert.match(html, /app\.js\?v=27/);
+      assert.match(html, /ui-motion\.js\?v=27/);
     }
   }
 });
