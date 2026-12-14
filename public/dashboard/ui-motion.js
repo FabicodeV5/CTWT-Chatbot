@@ -1,0 +1,333 @@
+(() => {
+  const prefersReducedMotion = () =>
+    window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const easePower3Out = (t) => 1 - Math.pow(1 - t, 3);
+  const easePower3InOut = (t) =>
+    t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+  // --- 1. Liquid Sliding Pill (clip-path inset: lead 360ms / trail 550ms) ---
+  function attachSlidingPill(containerSelector, itemSelector, radiusPx = 8) {
+    const container = document.querySelector(containerSelector);
+    if (!container) return;
+
+    const pill = document.createElement('div');
+    pill.className = 'motion-pill';
+    pill.setAttribute('aria-hidden', 'true');
+    container.prepend(pill);
+    container.classList.add('has-motion-pill');
+
+    let current = null;
+    let rafId = null;
+
+    const getBox = (el) => {
+      const W = container.clientWidth;
+      const H = container.clientHeight;
+      if (!W || !H || !el) return null;
+      return {
+        l: el.offsetLeft,
+        t: el.offsetTop,
+        r: Math.max(0, W - (el.offsetLeft + el.offsetWidth)),
+        b: Math.max(0, H - (el.offsetTop + el.offsetHeight)),
+      };
+    };
+
+    const paint = (st) => {
+      pill.style.clipPath = `inset(${st.t.toFixed(1)}px ${st.r.toFixed(1)}px ${st.b.toFixed(1)}px ${st.l.toFixed(1)}px round ${radiusPx}px)`;
+    };
+
+    const moveTo = (target, instant = false) => {
+      const to = getBox(target);
+      if (!to) return;
+
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+
+      if (instant || !current || prefersReducedMotion()) {
+        current = { ...to };
+        paint(current);
+        return;
+      }
+
+      const from = { ...current };
+      const vertical = Math.abs(to.t - from.t) > Math.abs(to.l - from.l);
+      const fwd = vertical ? to.t > from.t : to.l > from.l;
+      const [lead, trail] = vertical
+        ? fwd ? ['b', 't'] : ['t', 'b']
+        : fwd ? ['r', 'l'] : ['l', 'r'];
+      const cross = vertical ? ['l', 'r'] : ['t', 'b'];
+
+      const start = performance.now();
+      const dLead = 360;
+      const dTrail = 550;
+      const dCross = 450;
+
+      const tick = (now) => {
+        const elapsed = now - start;
+        const pLead = easePower3Out(Math.min(1, elapsed / dLead));
+        const pTrail = easePower3InOut(Math.min(1, elapsed / dTrail));
+        const pCross = easePower3InOut(Math.min(1, elapsed / dCross));
+
+        current[lead] = from[lead] + (to[lead] - from[lead]) * pLead;
+        current[trail] = from[trail] + (to[trail] - from[trail]) * pTrail;
+        current[cross[0]] = from[cross[0]] + (to[cross[0]] - from[cross[0]]) * pCross;
+        current[cross[1]] = from[cross[1]] + (to[cross[1]] - from[cross[1]]) * pCross;
+
+        paint(current);
+
+        if (elapsed < dTrail) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          current = { ...to };
+          paint(current);
+          rafId = null;
+        }
+      };
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const syncActive = (instant = false) => {
+      const active = container.querySelector(`${itemSelector}.active`);
+      if (active) moveTo(active, instant);
+    };
+
+    container.addEventListener('click', (e) => {
+      const btn = e.target.closest(itemSelector);
+      if (!btn) return;
+      requestAnimationFrame(() => moveTo(btn, false));
+    });
+
+    const mo = new MutationObserver(() => syncActive(false));
+    mo.observe(container, { attributes: true, subtree: true, attributeFilter: ['class'] });
+
+    window.addEventListener('resize', () => syncActive(true));
+    requestAnimationFrame(() => syncActive(true));
+    setTimeout(() => syncActive(true), 250);
+  }
+
+  // --- 2. Success Tick Toast (470ms choreographed SVG circle + tick) ---
+  let toastTimer = null;
+
+  function showSuccessToast(message) {
+    if (!message) return;
+    let toast = document.getElementById('ctwt-motion-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'ctwt-motion-toast';
+      toast.className = 'motion-toast';
+      toast.setAttribute('role', 'status');
+      toast.setAttribute('aria-live', 'polite');
+      document.body.appendChild(toast);
+    }
+
+    toast.innerHTML = `
+      <svg class="motion-tick-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <circle class="motion-tick-circle" cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" />
+        <path class="motion-tick-check" d="M7.5 12.3l3 3.1 6.2-6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span class="motion-toast-text"></span>
+    `;
+    toast.querySelector('.motion-toast-text').textContent = message;
+
+    toast.classList.remove('visible');
+    void toast.offsetWidth;
+    toast.classList.add('visible');
+
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.classList.remove('visible');
+    }, 2800);
+  }
+
+  function bindSuccessWatchers() {
+    const statusIds = [
+      'reply-status',
+      'sale-form-status',
+      'quote-form-status',
+      'pwd-form-status',
+      'staff-form-status',
+    ];
+    const successPattern = /^(sent|photo sent|pdf sent|quotation .* sent|created |sale |saved|password updated|updated )/i;
+
+    statusIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      let lastText = '';
+      const observer = new MutationObserver(() => {
+        const text = (el.textContent || '').trim();
+        if (!text || text === lastText || el.classList.contains('error')) return;
+        lastText = text;
+        if (successPattern.test(text)) {
+          showSuccessToast(text);
+        }
+      });
+      observer.observe(el, { childList: true, characterData: true, subtree: true });
+    });
+  }
+
+  // --- 3. Deterministic Avatars, Jump-to-Latest & Animated KPIs ---
+  const AVATAR_PALETTE = [
+    ['#dbeafe', '#1d4ed8'],
+    ['#dcfce7', '#15803d'],
+    ['#fef3c7', '#b45309'],
+    ['#ede9fe', '#6d28d9'],
+    ['#fce7f3', '#be185d'],
+    ['#e0f2fe', '#0369a1'],
+    ['#ffedd5', '#c2410c'],
+    ['#f1f5f9', '#334155'],
+  ];
+
+  function hashString(str) {
+    let h = 0;
+    for (let i = 0; i < str.length; i++) {
+      h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+    }
+    return Math.abs(h);
+  }
+
+  function getInitials(label) {
+    const clean = String(label || '').trim();
+    if (!clean) return '?';
+    const words = clean.replace(/[^a-zA-Z0-9\s]/g, '').split(/\s+/).filter(Boolean);
+    if (words.length >= 2 && /[a-zA-Z]/.test(words[0][0])) {
+      return (words[0][0] + words[1][0]).toUpperCase();
+    }
+    if (/^[+\d\s()-]+$/.test(clean)) {
+      const digits = clean.replace(/\D/g, '');
+      return digits.slice(-2) || '#';
+    }
+    return clean.slice(0, 2).toUpperCase();
+  }
+
+  function enhanceConversationAvatars() {
+    const list = document.getElementById('conversation-list');
+    if (!list) return;
+
+    const decorate = () => {
+      list.querySelectorAll('.conv-item').forEach((item) => {
+        if (item.dataset.avatarDone) return;
+        const nameEl = item.querySelector('.conv-name');
+        if (!nameEl) return;
+        item.dataset.avatarDone = '1';
+
+        const label = (nameEl.textContent || '').trim();
+        const [bg, fg] = AVATAR_PALETTE[hashString(label) % AVATAR_PALETTE.length];
+
+        const avatar = document.createElement('div');
+        avatar.className = 'conv-avatar';
+        avatar.style.background = bg;
+        avatar.style.color = fg;
+        avatar.textContent = getInitials(label);
+
+        const body = document.createElement('div');
+        body.className = 'conv-body';
+        while (item.firstChild) {
+          body.appendChild(item.firstChild);
+        }
+        item.classList.add('has-avatar');
+        item.append(avatar, body);
+      });
+    };
+
+    const obs = new MutationObserver(decorate);
+    obs.observe(list, { childList: true });
+    decorate();
+  }
+
+  function setupJumpToLatest() {
+    const chatContainer = document.getElementById('chat-container');
+    const messageList = document.getElementById('message-list');
+    if (!chatContainer || !messageList || document.getElementById('jump-latest-btn')) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'jump-latest-btn';
+    btn.type = 'button';
+    btn.className = 'jump-latest-btn';
+    btn.textContent = '↓ Latest';
+    chatContainer.appendChild(btn);
+
+    const updateVisibility = () => {
+      const distFromBottom = messageList.scrollHeight - messageList.scrollTop - messageList.clientHeight;
+      btn.classList.toggle('visible', distFromBottom > 140);
+    };
+
+    messageList.addEventListener('scroll', updateVisibility, { passive: true });
+    btn.addEventListener('click', () => {
+      messageList.scrollTo({
+        top: messageList.scrollHeight,
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
+    });
+
+    const obs = new MutationObserver(updateVisibility);
+    obs.observe(messageList, { childList: true });
+  }
+
+  function setupAnimatedKpis() {
+    const ids = ['kpi-orders', 'kpi-units', 'kpi-revenue'];
+    ids.forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      let lastValue = null;
+      let isAnimating = false;
+
+      const obs = new MutationObserver(() => {
+        if (isAnimating) return;
+        const raw = (el.textContent || '').trim();
+        const match = raw.match(/^([^\d-]*)([\d,]+(?:\.\d+)?)(.*)$/);
+        if (!match) return;
+
+        const prefix = match[1] || '';
+        const target = Number(match[2].replace(/,/g, ''));
+        const suffix = match[3] || '';
+        if (Number.isNaN(target)) return;
+
+        if (lastValue === null || lastValue === target || prefersReducedMotion()) {
+          lastValue = target;
+          return;
+        }
+
+        const startVal = lastValue;
+        lastValue = target;
+        const start = performance.now();
+        const duration = 420;
+        isAnimating = true;
+
+        const step = (now) => {
+          const p = easePower3Out(Math.min(1, (now - start) / duration));
+          const val = Math.round(startVal + (target - startVal) * p);
+          el.textContent = prefix + val.toLocaleString('en-US') + suffix;
+          if (p < 1) {
+            requestAnimationFrame(step);
+          } else {
+            el.textContent = raw;
+            isAnimating = false;
+          }
+        };
+
+        requestAnimationFrame(step);
+      });
+
+      obs.observe(el, { childList: true, characterData: true, subtree: true });
+    });
+  }
+
+  function bootMotion() {
+    attachSlidingPill('.nav-tabs', '.nav-tab', 7);
+    attachSlidingPill('.filter-row', '.filter-btn', 7);
+    attachSlidingPill('.sales-range-group', '.sales-range-btn', 8);
+    bindSuccessWatchers();
+    enhanceConversationAvatars();
+    setupJumpToLatest();
+    setupAnimatedKpis();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootMotion);
+  } else {
+    bootMotion();
+  }
+})();

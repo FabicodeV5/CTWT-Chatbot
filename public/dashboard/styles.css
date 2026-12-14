@@ -1649,3 +1649,558 @@ button:active:not(:disabled) {
   }
 }
 
+
+
+/* === UI PREMIUM PASO 1: FOUNDATION, TYPOGRAPHY & BUBBLES === */
+:root {
+  --bg: #f6f8fb;
+  --surface: #ffffff;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #64748b;
+  --topbar-bg: #1e2429;
+  --topbar-surface: #2b333a;
+  --primary: #1d4ed8;
+  --primary-hover: #1e40af;
+  --primary-soft: #eff6ff;
+  --bot-bg: #f8fafc;
+  --bot-border: #dbe3ee;
+  --staff-bg: #eff6ff;
+  --staff-border: #bfdbfe;
+  --customer-bg: #ffffff;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 20px 44px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+body {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.conv-time,
+.unread-badge,
+.kpi-box strong,
+.sale-total-box,
+.quote-item-total {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fondo de chat refinado con textura sutil */
+.chat-panel {
+  background-color: #f1f5f9;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Jerarquía limpia de burbujas: Cliente / Bot / Asesor */
+.msg-bubble {
+  padding: 11px 14px;
+  border-radius: 16px;
+  font-size: 13.75px;
+  line-height: 1.5;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 2px 6px rgba(15, 23, 42, 0.03);
+}
+
+.msg-row.customer .msg-bubble {
+  background: var(--customer-bg);
+  border-color: #e2e8f0;
+  border-top-left-radius: 5px;
+}
+
+.msg-row.bot .msg-bubble {
+  background: var(--bot-bg);
+  border-color: var(--bot-border);
+  border-top-right-radius: 5px;
+}
+
+.msg-row.staff .msg-bubble {
+  background: var(--staff-bg);
+  border-color: var(--staff-border);
+  border-top-right-radius: 5px;
+}
+
+/* Tarjetas elevadas (Login y Admin) */
+.login-view {
+  background: radial-gradient(circle at top, #e2e8f0 0%, #f8fafc 55%, #f1f5f9 100%);
+}
+
+.login-card,
+.admin-card {
+  border-color: rgba(226, 232, 240, 0.9);
+  box-shadow: var(--shadow-md);
+}
+
+/* Micro-interacción táctil: Button Press (scale 0.95 + retorno spring) */
+button {
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.conv-item {
+  border-bottom: 1px solid #f1f5f9;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.conv-item.active {
+  background: linear-gradient(90deg, rgba(29, 78, 216, 0.08) 0%, rgba(239, 246, 255, 0.45) 100%);
+  border-left: 3px solid var(--primary);
+}
+
+/* Scrollbars discretas */
+.conversation-list::-webkit-scrollbar,
+.message-list::-webkit-scrollbar,
+.admin-view::-webkit-scrollbar {
+  width: 6px;
+}
+
+.conversation-list::-webkit-scrollbar-thumb,
+.message-list::-webkit-scrollbar-thumb,
+.admin-view::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+
+/* === UI PREMIUM PASO 2: EXECUTIVE TOPBAR & UNIFIED COMPOSER === */
+/* Topbar ejecutiva con profundidad y controles uniformes */
+.topbar {
+  height: 60px;
+  background: linear-gradient(180deg, #232a31 0%, #1b2127 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.16);
+  padding: 0 20px;
+}
+
+.sync-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  color: #a7f3d0;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.sync-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
+  animation: ctwtLivePulse 2.2s infinite;
+}
+
+@keyframes ctwtLivePulse {
+  0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.65); }
+  70% { box-shadow: 0 0 0 6px rgba(52, 211, 153, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+}
+
+/* Segmented control para Inbox / Admin en la barra superior */
+.nav-tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.nav-tab {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  border-radius: 7px;
+  padding: 5px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.nav-tab:hover {
+  color: #ffffff;
+}
+
+.nav-tab.active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+/* Botones de barra superior uniformes */
+.topbar .btn-ghost,
+.topbar .push-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.topbar .btn-ghost:hover,
+.topbar .push-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.staff-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Filtros del sidebar como segmented control */
+.filter-row {
+  position: relative;
+  background: #f1f5f9;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  gap: 2px;
+}
+
+.filter-btn {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.filter-btn.active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+/* Header del chat más limpio */
+.chat-header {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 20px;
+}
+
+/* Compositor unificado tipo app moderna */
+.reply-form {
+  background: #ffffff;
+  border-top: 1px solid var(--border);
+  padding: 10px 18px 14px;
+}
+
+.reply-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 6px 8px;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.reply-input-row:focus-within {
+  background: #ffffff;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+}
+
+.reply-input-row .btn-attach {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.reply-input-row .btn-attach:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+#reply-input {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  padding: 7px 6px;
+  min-height: 36px;
+  max-height: 140px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+#send-btn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+  box-shadow: 0 1px 2px rgba(29, 78, 216, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-status::before {
+    animation: none;
+  }
+}
+
+
+/* === UI PREMIUM PASO 3: LIQUID PILL, MODAL EXPAND & SUCCESS TICK === */
+/* Liquid Sliding Pill */
+.has-motion-pill {
+  position: relative;
+}
+
+.has-motion-pill > .motion-pill {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  clip-path: inset(0 100% 0 0 round 8px);
+  will-change: clip-path;
+}
+
+.nav-tabs.has-motion-pill > .motion-pill {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.nav-tabs.has-motion-pill .nav-tab.active {
+  background: transparent;
+  box-shadow: none;
+}
+
+.filter-row.has-motion-pill > .motion-pill,
+.sales-range-group.has-motion-pill > .motion-pill {
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.filter-row.has-motion-pill .filter-btn.active,
+.sales-range-group.has-motion-pill .sales-range-btn.active {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Modal & Card Expand (350ms ease-out) */
+.modal-backdrop:not(.hidden) {
+  animation: ctwtBackdropFade 220ms ease-out both;
+}
+
+.modal-backdrop:not(.hidden) .modal-card {
+  animation: ctwtCardExpand 350ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes ctwtBackdropFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ctwtCardExpand {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Success Tick Toast (470ms choreographed SVG) */
+.motion-toast {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border-radius: 12px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.28);
+  opacity: 0;
+  transform: translateY(12px) scale(0.96);
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.motion-toast.visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.motion-tick-svg {
+  color: #34d399;
+  flex-shrink: 0;
+}
+
+.motion-tick-circle {
+  stroke-dasharray: 64;
+  stroke-dashoffset: 64;
+}
+
+.motion-tick-check {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+}
+
+.motion-toast.visible .motion-tick-circle {
+  animation: ctwtTickDraw 280ms ease-out forwards;
+}
+
+.motion-toast.visible .motion-tick-check {
+  animation: ctwtTickDraw 190ms ease-out 280ms forwards;
+}
+
+@keyframes ctwtTickDraw {
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop:not(.hidden),
+  .modal-backdrop:not(.hidden) .modal-card,
+  .motion-toast.visible .motion-tick-circle,
+  .motion-toast.visible .motion-tick-check {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+
+/* === UI PREMIUM PASO 4: AVATARS, JUMP-TO-LATEST & KPI POLISH === */
+/* Avatares determinísticos en la bandeja */
+.conv-item.has-avatar {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.conv-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  margin-top: 2px;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+
+.conv-body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Botón flotante "↓ Latest" */
+.chat-container {
+  position: relative;
+}
+
+.jump-latest-btn {
+  position: absolute;
+  right: 22px;
+  bottom: 108px;
+  z-index: 20;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(10px) scale(0.95);
+  pointer-events: none;
+  transition: opacity 200ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease;
+}
+
+.jump-latest-btn.visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.jump-latest-btn:hover {
+  background: #ffffff;
+}
+
+/* Acabado ejecutivo en KPIs del Admin */
+.kpi-box {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.kpi-box strong {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
