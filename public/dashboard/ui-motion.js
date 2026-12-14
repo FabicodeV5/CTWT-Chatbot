@@ -383,7 +383,7 @@
               ],
             },
             {
-              duration: 480,
+              duration: 680,
               easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
               pseudoElement: '::view-transition-new(root)',
             }
@@ -397,7 +397,7 @@
       applyTheme(nextDark);
       setTimeout(() => {
         document.documentElement.classList.remove('theme-transitioning');
-      }, 320);
+      }, 460);
     });
 
     syncUi();
