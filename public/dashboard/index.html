@@ -15,10 +15,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/dashboard/styles.css?v=28" />
-  <script src="/dashboard/boot.js?v=28"></script>
-  <script src="/dashboard/app.js?v=28" defer></script>
-  <script src="/dashboard/ui-motion.js?v=28" defer></script>
+  <link rel="stylesheet" href="/dashboard/styles.css?v=29" />
+  <script src="/dashboard/boot.js?v=29"></script>
+  <script src="/dashboard/app.js?v=29" defer></script>
+  <script src="/dashboard/ui-motion.js?v=29" defer></script>
 </head>
 <body>
   <section id="login-view" class="login-view">
@@ -95,9 +95,15 @@
             </div>
             <div class="chat-actions">
               <span id="chat-mode-badge" class="mode-pill">Bot Mode</span>
-              <button id="open-quote-btn" type="button" class="btn-secondary">🧾 Quote</button>
-              <button id="record-sale-btn" type="button" class="btn-secondary">Record Sale</button>
-              <button id="toggle-mode-btn" type="button" class="btn-secondary">Pause Bot (Take Over)</button>
+              <button id="open-quote-btn" type="button" class="chat-action-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                <span>Quote</span>
+              </button>
+              <button id="record-sale-btn" type="button" class="chat-action-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+                <span>Record Sale</span>
+              </button>
+              <button id="toggle-mode-btn" type="button" class="chat-action-btn chat-action-primary">Pause Bot (Take Over)</button>
             </div>
           </div>
 
