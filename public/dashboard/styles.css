@@ -4619,3 +4619,19 @@ button[data-legacy-back-btn="1"] {
   color: #fca5a5;
   border-color: rgba(248, 113, 113, 0.3);
 }
+
+
+/* === UI PREMIUM V40: HARD LOCK SINGLE MOBILE BACK BUTTON === */
+.chat-header > button:not(#mobile-back-btn),
+.chat-header-identity > button:not(#mobile-back-btn),
+.legacy-mobile-back,
+button[data-legacy-back-btn="1"] {
+  display: none !important;
+  visibility: hidden !important;
+  width: 0 !important;
+  height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+}

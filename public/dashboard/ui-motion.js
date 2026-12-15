@@ -907,6 +907,25 @@
       nameObs.observe(nameEl, { childList: true, characterData: true, subtree: true });
       syncHeaderAvatar();
 
+      // Continuously hide any legacy back button even when app.js toggles inline styles on chat open
+      const enforceSingleBackButton = () => {
+        Array.from(chatHeader.querySelectorAll('button')).forEach((btn) => {
+          if (btn.id === 'mobile-back-btn' || btn.closest('.chat-actions')) return;
+          btn.classList.add('legacy-mobile-back');
+          btn.style.setProperty('display', 'none', 'important');
+          btn.setAttribute('aria-hidden', 'true');
+          btn.dataset.legacyBackBtn = '1';
+        });
+      };
+      enforceSingleBackButton();
+      const headerBtnObs = new MutationObserver(enforceSingleBackButton);
+      headerBtnObs.observe(chatHeader, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['style', 'class'],
+      });
+
       // Ocultar cualquier botón Back previo en .chat-header para evitar doble flecha en móvil
       Array.from(chatHeader.querySelectorAll('button')).forEach((btn) => {
         if (btn.id === 'mobile-back-btn' || btn.closest('.chat-actions')) return;
