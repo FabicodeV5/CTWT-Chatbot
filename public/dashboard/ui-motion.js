@@ -670,6 +670,200 @@
     });
   }
 
+  // --- 9. Rich Chat Bubbles (Markdown, Tables, Grouping & Copy Action) ---
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatInlineMarkdown(rawText) {
+    const links = [];
+    const withPlaceholders = String(rawText || '').replace(/https?:\/\/[^\s<]+/g, (match) => {
+      let url = match;
+      let trailing = '';
+      while (/[.,;:!?)]$/.test(url)) {
+        trailing = url.slice(-1) + trailing;
+        url = url.slice(0, -1);
+      }
+      const idx = links.length;
+      links.push(url);
+      return `\u0000L${idx}\u0000${trailing}`;
+    });
+
+    let html = escapeHtml(withPlaceholders);
+
+    // Inline code
+    html = html.replace(/`([^`\n]+)`/g, '<code class="msg-inline-code">$1</code>');
+    // Bold (**text** or WhatsApp *text*)
+    html = html.replace(/\*\*([^\n*]+?)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/(^|[\s(>])\*([^\s*][^\n*]*?[^\s*]|[^\s*])\*(?=[\s).,;:!?<]|$)/g, '$1<strong>$2</strong>');
+    // Italic (_text_)
+    html = html.replace(/(^|[\s(>])_([^\s_][^\n_]*?[^\s_]|[^\s_])_(?=[\s).,;:!?<]|$)/g, '$1<em>$2</em>');
+    // Strikethrough (~text~)
+    html = html.replace(/(^|[\s(>])~([^\s~][^\n~]*?[^\s~]|[^\s~])~(?=[\s).,;:!?<]|$)/g, '$1<del>$2</del>');
+
+    // Restore safe https/http links
+    html = html.replace(/\u0000L(\d+)\u0000/g, (_, i) => {
+      const url = links[Number(i)] || '';
+      const safeHref = escapeHtml(url);
+      const label = escapeHtml(url.replace(/^https?:\/\//i, ''));
+      return `<a class="msg-link" href="${safeHref}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    });
+
+    return html;
+  }
+
+  function parseTableCells(line) {
+    let trimmed = line.trim();
+    if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
+    if (trimmed.endsWith('|')) trimmed = trimmed.slice(0, -1);
+    return trimmed.split('|').map((c) => c.trim());
+  }
+
+  function isTableSeparator(line) {
+    return /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(line) && /-/.test(line);
+  }
+
+  function renderRichMessageHtml(rawText) {
+    const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+    const out = [];
+    let i = 0;
+
+    while (i < lines.length) {
+      const line = lines[i];
+      const next = lines[i + 1];
+
+      // Detect Markdown table block
+      if (line.includes('|') && next !== undefined && isTableSeparator(next)) {
+        const headers = parseTableCells(line);
+        i += 2;
+        const bodyRows = [];
+        while (i < lines.length && lines[i].includes('|') && lines[i].trim() !== '') {
+          bodyRows.push(parseTableCells(lines[i]));
+          i += 1;
+        }
+
+        const thead = `<thead><tr>${headers
+          .map((h) => `<th>${formatInlineMarkdown(h)}</th>`)
+          .join('')}</tr></thead>`;
+        const tbody = `<tbody>${bodyRows
+          .map(
+            (r) =>
+              `<tr>${headers
+                .map((_, colIdx) => `<td>${formatInlineMarkdown(r[colIdx] || '')}</td>`)
+                .join('')}</tr>`
+          )
+          .join('')}</tbody>`;
+
+        out.push(`<div class="msg-table-wrap"><table class="msg-table">${thead}${tbody}</table></div>`);
+        continue;
+      }
+
+      if (line.trim() === '') {
+        out.push('<div class="msg-spacer"></div>');
+      } else {
+        out.push(`<div class="msg-line">${formatInlineMarkdown(line)}</div>`);
+      }
+      i += 1;
+    }
+
+    return out.join('');
+  }
+
+  function copyTextSafely(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(() => {});
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+    } catch (_) {}
+    ta.remove();
+    return Promise.resolve();
+  }
+
+  function setupRichMessageBubbles() {
+    const msgList = document.getElementById('message-list');
+    if (!msgList) return;
+
+    const enhance = () => {
+      const rows = Array.from(msgList.querySelectorAll('.msg-row'));
+      let prevKey = '';
+
+      rows.forEach((row) => {
+        const role = row.classList.contains('customer')
+          ? 'customer'
+          : row.classList.contains('staff')
+          ? 'staff'
+          : row.classList.contains('bot')
+          ? 'bot'
+          : '';
+        const sender = (row.querySelector('.sender-tag')?.textContent || '').trim();
+        const key = role ? `${role}:${sender}` : '';
+
+        if (key && key === prevKey) {
+          row.classList.add('msg-grouped');
+        } else {
+          row.classList.remove('msg-grouped');
+        }
+        prevKey = key;
+
+        const bubble = row.querySelector('.msg-bubble');
+        if (!bubble || bubble.dataset.richDone) return;
+        bubble.dataset.richDone = '1';
+
+        const hasMedia = Boolean(bubble.querySelector('img, video, audio, a, button'));
+        const rawText = (bubble.textContent || '').trim();
+        bubble.dataset.rawText = rawText;
+
+        if (!hasMedia && rawText) {
+          bubble.classList.add('msg-rich');
+          bubble.innerHTML = renderRichMessageHtml(rawText);
+        }
+
+        if (rawText && !bubble.querySelector('.msg-copy-btn')) {
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'msg-copy-btn';
+          copyBtn.title = 'Copy message';
+          copyBtn.setAttribute('aria-label', 'Copy message');
+          const copyIcon =
+            '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+          const checkIcon =
+            '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+          copyBtn.innerHTML = copyIcon;
+
+          copyBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            copyTextSafely(bubble.dataset.rawText || rawText).then(() => {
+              copyBtn.classList.add('copied');
+              copyBtn.innerHTML = checkIcon;
+              setTimeout(() => {
+                copyBtn.classList.remove('copied');
+                copyBtn.innerHTML = copyIcon;
+              }, 1400);
+            });
+          });
+
+          bubble.appendChild(copyBtn);
+        }
+      });
+    };
+
+    const obs = new MutationObserver(enhance);
+    obs.observe(msgList, { childList: true });
+    enhance();
+  }
+
   function bootMotion() {
     attachSlidingPill('.nav-tabs', '.nav-tab', 7);
     attachSlidingPill('.filter-row', '.filter-btn', 7);
@@ -683,6 +877,7 @@
     enhanceTopbarActions();
     setupAccountDropdown();
     setupSkeletonLoaders();
+    setupRichMessageBubbles();
   }
 
   if (document.readyState === 'loading') {
