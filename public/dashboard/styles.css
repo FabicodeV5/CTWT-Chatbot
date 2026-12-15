@@ -4720,8 +4720,10 @@ button:active:not(:disabled) {
 }
 
 
-/* === UI PREMIUM V44: NATIVE MOBILE CHATS BUTTON & COMPACT HEADER === */
-#mobile-back-btn {
+
+
+/* === UI PREMIUM V45: GUARANTEED SINGLE MOBILE BACK PILL === */
+.ctwt-mobile-back-pill {
   display: none !important;
 }
 
@@ -4734,9 +4736,15 @@ button:active:not(:disabled) {
     padding: 9px 12px !important;
   }
 
-  /* Native "← Chats" button: single horizontal line, executive pill look */
-  .chat-header > button:not(.chat-action-btn),
-  .chat-header > a:not(.msg-link) {
+  .chat-header-identity {
+    display: flex !important;
+    align-items: center !important;
+    gap: 9px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .ctwt-mobile-back-pill {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -4749,6 +4757,7 @@ button:active:not(:disabled) {
     color: #0f172a !important;
     font-size: 12.5px !important;
     font-weight: 600 !important;
+    line-height: 1 !important;
     white-space: nowrap !important;
     flex-shrink: 0 !important;
     width: auto !important;
@@ -4756,20 +4765,21 @@ button:active:not(:disabled) {
     opacity: 1 !important;
     visibility: visible !important;
     pointer-events: auto !important;
+    cursor: pointer !important;
   }
 
-  :root[data-theme="dark"] .chat-header > button:not(.chat-action-btn),
-  :root[data-theme="dark"] .chat-header > a:not(.msg-link) {
+  .ctwt-mobile-back-pill:hover {
+    background: #f1f5f9 !important;
+  }
+
+  :root[data-theme="dark"] .ctwt-mobile-back-pill {
     background: #162033 !important;
     border-color: #27354d !important;
     color: #f1f5f9 !important;
   }
 
-  .chat-header-identity {
-    flex: 1 1 auto;
-    min-width: 0;
-    width: auto !important;
-    gap: 9px !important;
+  :root[data-theme="dark"] .ctwt-mobile-back-pill:hover {
+    background: #1e2b42 !important;
   }
 
   .chat-actions {

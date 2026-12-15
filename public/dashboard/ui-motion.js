@@ -864,7 +864,7 @@
     enhance();
   }
 
-  // --- 10. Mobile Master-Detail Navigation & Chat Header Avatar ---
+  // --- 10. Mobile Master-Detail Navigation & Guaranteed Single Back Pill ---
   function setupMobileNavigation() {
     const workspace = document.querySelector('.workspace');
     const convList = document.getElementById('conversation-list');
@@ -872,13 +872,10 @@
     const nameEl = document.getElementById('chat-customer-name');
     if (!workspace || !chatHeader || !nameEl) return;
 
-    // Remove custom chevron button if present
-    document.getElementById('mobile-back-btn')?.remove();
-
-    // Group Avatar + Customer Info cleanly in chat header
     const infoBlock = nameEl.parentElement;
-    if (infoBlock && !chatHeader.querySelector('.chat-header-identity')) {
-      const identity = document.createElement('div');
+    let identity = chatHeader.querySelector('.chat-header-identity');
+    if (infoBlock && !identity) {
+      identity = document.createElement('div');
       identity.className = 'chat-header-identity';
 
       const headerAvatar = document.createElement('div');
@@ -902,14 +899,42 @@
       syncHeaderAvatar();
     }
 
-    // Wire native "← Chats" button to close mobile chat view
-    chatHeader.addEventListener('click', (e) => {
-      const btn = e.target.closest('button, a');
-      if (!btn || btn.closest('.chat-actions')) return;
-      workspace.classList.remove('mobile-chat-open');
-    });
+    // Buscar si ya existe el botón nativo de regreso en .chat-header; si hay más de uno, dejar solo 1
+    const existingBacks = Array.from(chatHeader.querySelectorAll('button, a')).filter(
+      (el) => !el.closest('.chat-actions') && !el.closest('#chat-header-avatar')
+    );
 
-    // Open full-screen chat on mobile when tapping a conversation
+    let backPill = existingBacks[0] || null;
+    existingBacks.slice(1).forEach((extra) => extra.remove());
+
+    if (backPill) {
+      backPill.classList.remove('hidden', 'legacy-mobile-back');
+      backPill.classList.add('ctwt-mobile-back-pill');
+      backPill.removeAttribute('hidden');
+      backPill.removeAttribute('aria-hidden');
+      backPill.removeAttribute('style');
+      backPill.removeAttribute('data-legacy-back-btn');
+    } else {
+      backPill = document.createElement('button');
+      backPill.id = 'ctwt-mobile-back';
+      backPill.type = 'button';
+      backPill.className = 'ctwt-mobile-back-pill';
+      backPill.setAttribute('aria-label', 'Back to chats');
+      backPill.innerHTML = '&#8592; Chats';
+    }
+
+    if (identity && backPill.parentElement !== identity) {
+      identity.insertBefore(backPill, identity.firstChild);
+    }
+
+    if (!backPill.dataset.backWired) {
+      backPill.dataset.backWired = '1';
+      backPill.addEventListener('click', () => {
+        workspace.classList.remove('mobile-chat-open');
+      });
+    }
+
+    // Abrir chat a pantalla completa en móvil al tocar una conversación
     convList?.addEventListener(
       'click',
       (e) => {
@@ -920,7 +945,7 @@
       true
     );
 
-    // Tapping "Inbox" tab on mobile while inside a chat returns to conversation list
+    // Si en móvil tocan el tab "Inbox" estando dentro de un chat, regresar a la lista
     document.querySelector('.nav-tabs')?.addEventListener('click', (e) => {
       const tab = e.target.closest('.nav-tab');
       if (!tab) return;
