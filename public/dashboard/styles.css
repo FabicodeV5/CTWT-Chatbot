@@ -4635,3 +4635,17 @@ button[data-legacy-back-btn="1"] {
   overflow: hidden !important;
   pointer-events: none !important;
 }
+
+
+/* === UI PREMIUM V41: HIDE ANY LEGACY CHATS BACK ELEMENT === */
+.chat-header [data-legacy-back-btn="1"],
+.chat-header [id*="back" i]:not(#mobile-back-btn),
+.chat-header [class*="back" i]:not(#mobile-back-btn),
+.chat-header a:not(.msg-link),
+.legacy-mobile-back {
+  display: none !important;
+  visibility: hidden !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+}

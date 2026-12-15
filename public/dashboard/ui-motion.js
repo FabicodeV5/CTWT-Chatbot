@@ -909,12 +909,28 @@
 
       // Continuously hide any legacy back button even when app.js toggles inline styles on chat open
       const enforceSingleBackButton = () => {
-        Array.from(chatHeader.querySelectorAll('button')).forEach((btn) => {
-          if (btn.id === 'mobile-back-btn' || btn.closest('.chat-actions')) return;
-          btn.classList.add('legacy-mobile-back');
-          btn.style.setProperty('display', 'none', 'important');
-          btn.setAttribute('aria-hidden', 'true');
-          btn.dataset.legacyBackBtn = '1';
+        Array.from(
+          chatHeader.querySelectorAll('button, a, [role="button"], [id*="back" i], [id*="chat" i], [class*="back" i], span, div')
+        ).forEach((el) => {
+          if (
+            el.id === 'mobile-back-btn' ||
+            el.id === 'chat-customer-name' ||
+            el.id === 'chat-header-avatar' ||
+            el.closest('#mobile-back-btn') ||
+            el.closest('.chat-actions')
+          ) {
+            return;
+          }
+          const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+          const isLegacyText = /^(←|&larr;)?\s*Chats$/i.test(txt);
+          const isLegacyAttr = /(back|chats-btn)/i.test((el.id || '') + ' ' + (el.className || ''));
+          if (!isLegacyText && !isLegacyAttr) return;
+
+          el.classList.add('legacy-mobile-back');
+          el.hidden = true;
+          el.style.setProperty('display', 'none', 'important');
+          el.setAttribute('aria-hidden', 'true');
+          el.dataset.legacyBackBtn = '1';
         });
       };
       enforceSingleBackButton();
@@ -936,7 +952,7 @@
 
       backBtn.addEventListener('click', () => {
         workspace.classList.remove('mobile-chat-open');
-        const legacyBtn = chatHeader.querySelector('button[data-legacy-back-btn="1"]');
+        const legacyBtn = chatHeader.querySelector('[data-legacy-back-btn="1"]');
         if (legacyBtn) legacyBtn.click();
       });
     }
