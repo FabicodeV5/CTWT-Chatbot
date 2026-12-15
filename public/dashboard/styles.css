@@ -3962,3 +3962,239 @@ button:active:not(:disabled) {
     animation: none !important;
   }
 }
+
+
+/* === UI PREMIUM V36: EXECUTIVE MODALS & MOBILE BOTTOM-SHEET === */
+.modal-backdrop {
+  background: rgba(15, 23, 42, 0.56) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  padding: 18px;
+}
+
+.modal-card {
+  border-radius: 18px !important;
+  border: 1px solid #e2e8f0 !important;
+  background: #ffffff !important;
+  box-shadow: 0 24px 56px rgba(15, 23, 42, 0.22), 0 4px 14px rgba(15, 23, 42, 0.08) !important;
+  padding: 22px 24px !important;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.modal-card h3 {
+  font-size: 17px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.015em;
+  color: #0f172a;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.modal-card label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  letter-spacing: 0.01em;
+}
+
+.modal-card input:not([type="checkbox"]):not([type="radio"]),
+.modal-card select,
+.modal-card textarea {
+  border-radius: 10px !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #f8fafc !important;
+  padding: 9px 11px !important;
+  font-size: 13.5px !important;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.modal-card input:not([type="checkbox"]):not([type="radio"]):focus,
+.modal-card select:focus,
+.modal-card textarea:focus {
+  outline: none !important;
+  background: #ffffff !important;
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14) !important;
+}
+
+/* Filas de ítems en Cotización PDF */
+.quote-item-row {
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  padding: 10px !important;
+}
+
+.quote-item-total {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+/* Cajas de resumen de totales */
+.quote-summary-bar,
+.sale-total-box {
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%) !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+}
+
+.modal-switch {
+  padding: 4px 2px !important;
+}
+
+.modal-switch:hover {
+  background: transparent !important;
+}
+
+/* Jerarquía de botones en modales */
+.modal-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.modal-btn-primary {
+  border: none !important;
+  background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.modal-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #1d4ed8 0%, #1e40af 100%) !important;
+}
+
+.modal-btn-secondary {
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  color: #1e293b !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.modal-btn-secondary:hover:not(:disabled) {
+  background: #f8fafc !important;
+  border-color: #94a3b8 !important;
+}
+
+.modal-btn-ghost {
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: #64748b !important;
+}
+
+.modal-btn-ghost:hover:not(:disabled) {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+/* Dark Mode para Modales */
+:root[data-theme="dark"] .modal-backdrop {
+  background: rgba(2, 6, 23, 0.72) !important;
+}
+
+:root[data-theme="dark"] .modal-card {
+  background: #111827 !important;
+  border-color: #243249 !important;
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.65) !important;
+}
+
+:root[data-theme="dark"] .modal-card h3 {
+  color: #f8fafc;
+  border-bottom-color: #1e293b;
+}
+
+:root[data-theme="dark"] .modal-card label {
+  color: #94a3b8;
+}
+
+:root[data-theme="dark"] .modal-card input:not([type="checkbox"]):not([type="radio"]),
+:root[data-theme="dark"] .modal-card select,
+:root[data-theme="dark"] .modal-card textarea {
+  background: #0b1120 !important;
+  border-color: #27354d !important;
+  color: #f8fafc !important;
+}
+
+:root[data-theme="dark"] .modal-card input:not([type="checkbox"]):not([type="radio"]):focus,
+:root[data-theme="dark"] .modal-card select:focus,
+:root[data-theme="dark"] .modal-card textarea:focus {
+  background: #0f172a !important;
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22) !important;
+}
+
+:root[data-theme="dark"] .quote-item-row,
+:root[data-theme="dark"] .quote-summary-bar,
+:root[data-theme="dark"] .sale-total-box {
+  background: #0f172a !important;
+  border-color: #1e293b !important;
+}
+
+:root[data-theme="dark"] .quote-item-total {
+  color: #f8fafc;
+}
+
+:root[data-theme="dark"] .modal-btn-secondary {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #e2e8f0 !important;
+}
+
+:root[data-theme="dark"] .modal-btn-secondary:hover:not(:disabled) {
+  background: #283548 !important;
+}
+
+:root[data-theme="dark"] .modal-btn-ghost {
+  color: #94a3b8 !important;
+}
+
+:root[data-theme="dark"] .modal-btn-ghost:hover:not(:disabled) {
+  background: #1e293b !important;
+  color: #f8fafc !important;
+}
+
+/* Mobile Bottom-Sheet para Modales (<= 768px) */
+@media (max-width: 768px) {
+  .modal-backdrop {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+
+  .modal-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 92dvh !important;
+    border-radius: 20px 20px 0 0 !important;
+    padding: 18px 16px max(18px, env(safe-area-inset-bottom)) !important;
+    margin: 0 !important;
+  }
+
+  .modal-backdrop:not(.hidden) .modal-card {
+    animation: ctwtSheetUp 300ms cubic-bezier(0.16, 1, 0.3, 1) both !important;
+  }
+
+  .modal-btn {
+    flex: 1 1 auto;
+  }
+}
+
+@keyframes ctwtSheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

@@ -933,6 +933,50 @@
     });
   }
 
+  // --- 11. Executive Modals Polish (VAT Switch, Button Hierarchy & Esc Close) ---
+  function setupModalPolish() {
+    document.querySelectorAll('.modal-card').forEach((card) => {
+      if (card.dataset.modalPolished) return;
+      card.dataset.modalPolished = '1';
+
+      // Convertir checkboxes dentro de labels (ej. 14% VAT) en switch moderno
+      card.querySelectorAll('label input[type="checkbox"]').forEach((cb) => {
+        const label = cb.closest('label');
+        if (!label || label.querySelector('.switch-track')) return;
+        label.classList.add('composer-switch', 'modal-switch');
+        const track = document.createElement('span');
+        track.className = 'switch-track';
+        track.setAttribute('aria-hidden', 'true');
+        track.innerHTML = '<span class="switch-thumb"></span>';
+        cb.insertAdjacentElement('afterend', track);
+      });
+
+      // Clasificar botones del pie del modal por jerarquía visual
+      card.querySelectorAll('button').forEach((btn) => {
+        if (btn.classList.contains('btn-xs') || btn.closest('.quote-item-row')) return;
+        const label = (btn.textContent || '').trim().toLowerCase();
+        if (btn.type === 'submit' || /send pdf|save sale|update password|create/.test(label)) {
+          btn.classList.add('modal-btn', 'modal-btn-primary');
+        } else if (/^cancel$|^close$/.test(label)) {
+          btn.classList.add('modal-btn', 'modal-btn-ghost');
+        } else if (/preview|attach|add/.test(label)) {
+          btn.classList.add('modal-btn', 'modal-btn-secondary');
+        }
+      });
+    });
+
+    // Cerrar modal visible con tecla Escape usando su botón Cancelar
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const openBackdrop = document.querySelector('.modal-backdrop:not(.hidden)');
+      if (!openBackdrop) return;
+      const cancelBtn = Array.from(openBackdrop.querySelectorAll('button')).find((b) =>
+        /^(cancel|close)$/i.test((b.textContent || '').trim())
+      );
+      if (cancelBtn) cancelBtn.click();
+    });
+  }
+
   function bootMotion() {
     attachSlidingPill('.nav-tabs', '.nav-tab', 7);
     attachSlidingPill('.filter-row', '.filter-btn', 7);
@@ -948,6 +992,7 @@
     setupSkeletonLoaders();
     setupRichMessageBubbles();
     setupMobileNavigation();
+    setupModalPolish();
   }
 
   if (document.readyState === 'loading') {
