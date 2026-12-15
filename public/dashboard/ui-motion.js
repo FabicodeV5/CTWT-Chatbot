@@ -872,20 +872,14 @@
     const nameEl = document.getElementById('chat-customer-name');
     if (!workspace || !chatHeader || !nameEl) return;
 
-    // Agrupar botón Back + Avatar + Info del cliente en la cabecera del chat
+    // Remove custom chevron button if present
+    document.getElementById('mobile-back-btn')?.remove();
+
+    // Group Avatar + Customer Info cleanly in chat header
     const infoBlock = nameEl.parentElement;
     if (infoBlock && !chatHeader.querySelector('.chat-header-identity')) {
       const identity = document.createElement('div');
       identity.className = 'chat-header-identity';
-
-      const backBtn = document.createElement('button');
-      backBtn.id = 'mobile-back-btn';
-      backBtn.type = 'button';
-      backBtn.className = 'mobile-back-btn';
-      backBtn.title = 'Back to conversations';
-      backBtn.setAttribute('aria-label', 'Back to conversations');
-      backBtn.innerHTML =
-        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
 
       const headerAvatar = document.createElement('div');
       headerAvatar.id = 'chat-header-avatar';
@@ -893,7 +887,7 @@
       headerAvatar.textContent = 'CU';
 
       chatHeader.insertBefore(identity, infoBlock);
-      identity.append(backBtn, headerAvatar, infoBlock);
+      identity.append(headerAvatar, infoBlock);
 
       const syncHeaderAvatar = () => {
         const label = (nameEl.textContent || '').trim() || 'Customer';
@@ -906,73 +900,16 @@
       const nameObs = new MutationObserver(syncHeaderAvatar);
       nameObs.observe(nameEl, { childList: true, characterData: true, subtree: true });
       syncHeaderAvatar();
-
-      // Continuously hide any legacy back button even when app.js toggles inline styles on chat open
-      const enforceSingleBackButton = () => {
-        const roots = [chatHeader];
-        if (chatHeader.parentElement && !chatHeader.parentElement.classList.contains('chat-panel')) {
-          roots.push(chatHeader.parentElement);
-        }
-        roots.forEach((root) => {
-          Array.from(root.querySelectorAll('button, a, [role="button"], span, div')).forEach((el) => {
-            if (
-              el.id === 'mobile-back-btn' ||
-              el.id === 'chat-customer-name' ||
-              el.id === 'chat-header-avatar' ||
-              el.closest('#mobile-back-btn') ||
-              el.closest('.chat-actions') ||
-              el.contains(chatHeader)
-            ) {
-              return;
-            }
-            const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-            const isChatsBack = txt.length <= 16 && /\bChats\b/i.test(txt);
-            const isLegacyHeaderBtn =
-              (el.tagName === 'BUTTON' || el.tagName === 'A') &&
-              el.closest('.chat-header') &&
-              !el.closest('.chat-actions');
-
-            if (!isChatsBack && !isLegacyHeaderBtn) return;
-
-            el.classList.add('legacy-mobile-back');
-            el.hidden = true;
-            el.style.setProperty('display', 'none', 'important');
-            el.style.setProperty('position', 'fixed', 'important');
-            el.style.setProperty('left', '-9999px', 'important');
-            el.style.setProperty('width', '0', 'important');
-            el.style.setProperty('height', '0', 'important');
-            el.style.setProperty('opacity', '0', 'important');
-            el.style.setProperty('pointer-events', 'none', 'important');
-            el.setAttribute('aria-hidden', 'true');
-            el.dataset.legacyBackBtn = '1';
-          });
-        });
-      };
-      enforceSingleBackButton();
-      const headerBtnObs = new MutationObserver(enforceSingleBackButton);
-      headerBtnObs.observe(chatHeader.parentElement || chatHeader, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['style', 'class', 'hidden'],
-      });
-
-      // Ocultar cualquier botón Back previo en .chat-header para evitar doble flecha en móvil
-      Array.from(chatHeader.querySelectorAll('button')).forEach((btn) => {
-        if (btn.id === 'mobile-back-btn' || btn.closest('.chat-actions')) return;
-        btn.style.setProperty('display', 'none', 'important');
-        btn.setAttribute('aria-hidden', 'true');
-        btn.dataset.legacyBackBtn = '1';
-      });
-
-      backBtn.addEventListener('click', () => {
-        workspace.classList.remove('mobile-chat-open');
-        const legacyBtn = chatHeader.querySelector('[data-legacy-back-btn="1"]');
-        if (legacyBtn) legacyBtn.click();
-      });
     }
 
-    // Abrir chat a pantalla completa en móvil al seleccionar una conversación
+    // Wire native "← Chats" button to close mobile chat view
+    chatHeader.addEventListener('click', (e) => {
+      const btn = e.target.closest('button, a');
+      if (!btn || btn.closest('.chat-actions')) return;
+      workspace.classList.remove('mobile-chat-open');
+    });
+
+    // Open full-screen chat on mobile when tapping a conversation
     convList?.addEventListener(
       'click',
       (e) => {
@@ -983,7 +920,7 @@
       true
     );
 
-    // Si en móvil tocan el tab "Inbox" estando dentro de un chat, regresar a la lista
+    // Tapping "Inbox" tab on mobile while inside a chat returns to conversation list
     document.querySelector('.nav-tabs')?.addEventListener('click', (e) => {
       const tab = e.target.closest('.nav-tab');
       if (!tab) return;

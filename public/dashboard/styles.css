@@ -4200,34 +4200,6 @@ button:active:not(:disabled) {
 }
 
 
-/* === UI PREMIUM V38: KILL DUPLICATE MOBILE BACK & COMPACT CHAT ACTIONS === */
-.legacy-mobile-back,
-button[data-legacy-back-btn="1"] {
-  display: none !important;
-}
-
-@media (max-width: 768px) {
-  .chat-actions {
-    gap: 6px !important;
-    flex-wrap: wrap;
-  }
-
-  .mode-pill {
-    height: 26px !important;
-    padding: 0 9px !important;
-    font-size: 11px !important;
-  }
-
-  .chat-action-btn {
-    height: 30px !important;
-    padding: 0 9px !important;
-    font-size: 11.5px !important;
-    white-space: nowrap !important;
-    border-radius: 8px !important;
-  }
-}
-
-
 /* === UI PREMIUM V39: EXECUTIVE LOGIN & ADMIN PANEL POLISH === */
 /* 1. Pantalla de Login Ejecutiva */
 .login-view {
@@ -4621,48 +4593,8 @@ button[data-legacy-back-btn="1"] {
 }
 
 
-/* === UI PREMIUM V40: HARD LOCK SINGLE MOBILE BACK BUTTON === */
-.chat-header > button:not(#mobile-back-btn),
-.chat-header-identity > button:not(#mobile-back-btn),
-.legacy-mobile-back,
-button[data-legacy-back-btn="1"] {
-  display: none !important;
-  visibility: hidden !important;
-  width: 0 !important;
-  height: 0 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  overflow: hidden !important;
-  pointer-events: none !important;
-}
-
-
-/* === UI PREMIUM V41: HIDE ANY LEGACY CHATS BACK ELEMENT === */
-.chat-header [data-legacy-back-btn="1"],
-.chat-header [id*="back" i]:not(#mobile-back-btn),
-.chat-header [class*="back" i]:not(#mobile-back-btn),
-.chat-header a:not(.msg-link),
-.legacy-mobile-back {
-  display: none !important;
-  visibility: hidden !important;
-  width: 0 !important;
-  height: 0 !important;
-  overflow: hidden !important;
-}
-
-
 /* === UI PREMIUM V42: SINGLE BACK LOCK & DARK PDF ATTACHMENT CONTRAST === */
-.legacy-mobile-back,
-[data-legacy-back-btn="1"],
-.chat-header button:not(#mobile-back-btn):not(.chat-action-btn),
-.chat-header-identity > button:not(#mobile-back-btn),
-.chat-header-identity > a {
-  display: none !important;
-  visibility: hidden !important;
-  width: 0 !important;
-  height: 0 !important;
-  overflow: hidden !important;
-}
+
 
 /* Contraste de tarjetas PDF adjuntas dentro de burbujas en Dark Mode */
 :root[data-theme="dark"] .msg-bubble .doc-card,
@@ -4690,24 +4622,6 @@ button[data-legacy-back-btn="1"] {
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-}
-
-/* 2. Ocultar cualquier botón/enlace legacy en .chat-header incluso si tiene selector por ID */
-.chat-header #back-btn,
-.chat-header #back-to-chats,
-.chat-header #back-to-list,
-.chat-header #mobile-chats-btn,
-.chat-header .back-btn,
-.chat-header .mobile-back,
-.chat-header .legacy-mobile-back,
-.chat-header [data-legacy-back-btn="1"] {
-  display: none !important;
-  position: fixed !important;
-  left: -9999px !important;
-  width: 0 !important;
-  height: 0 !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
 }
 
 /* 3. Títulos, inputs, selects y autofill en Panel Admin (Dark Mode) */
@@ -4802,5 +4716,79 @@ button[data-legacy-back-btn="1"] {
   .staff-form-grid button[type="submit"] {
     width: 100% !important;
     height: 40px !important;
+  }
+}
+
+
+/* === UI PREMIUM V44: NATIVE MOBILE CHATS BUTTON & COMPACT HEADER === */
+#mobile-back-btn {
+  display: none !important;
+}
+
+@media (max-width: 768px) {
+  .chat-header {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
+    padding: 9px 12px !important;
+  }
+
+  /* Native "← Chats" button: single horizontal line, executive pill look */
+  .chat-header > button:not(.chat-action-btn),
+  .chat-header > a:not(.msg-link) {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    height: 32px !important;
+    padding: 0 10px !important;
+    border-radius: 9px !important;
+    border: 1px solid #e2e8f0 !important;
+    background: #f8fafc !important;
+    color: #0f172a !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+    width: auto !important;
+    position: static !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+
+  :root[data-theme="dark"] .chat-header > button:not(.chat-action-btn),
+  :root[data-theme="dark"] .chat-header > a:not(.msg-link) {
+    background: #162033 !important;
+    border-color: #27354d !important;
+    color: #f1f5f9 !important;
+  }
+
+  .chat-header-identity {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto !important;
+    gap: 9px !important;
+  }
+
+  .chat-actions {
+    width: 100%;
+    gap: 6px !important;
+    flex-wrap: wrap;
+  }
+
+  .mode-pill {
+    height: 26px !important;
+    padding: 0 9px !important;
+    font-size: 11px !important;
+  }
+
+  .chat-action-btn {
+    height: 30px !important;
+    padding: 0 9px !important;
+    font-size: 11.5px !important;
+    white-space: nowrap !important;
+    border-radius: 8px !important;
   }
 }
