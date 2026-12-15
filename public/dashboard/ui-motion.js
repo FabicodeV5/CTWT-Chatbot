@@ -907,8 +907,18 @@
       nameObs.observe(nameEl, { childList: true, characterData: true, subtree: true });
       syncHeaderAvatar();
 
+      // Ocultar cualquier botón Back previo en .chat-header para evitar doble flecha en móvil
+      Array.from(chatHeader.querySelectorAll('button')).forEach((btn) => {
+        if (btn.id === 'mobile-back-btn' || btn.closest('.chat-actions')) return;
+        btn.style.display = 'none';
+        btn.setAttribute('aria-hidden', 'true');
+        btn.dataset.legacyBackBtn = '1';
+      });
+
       backBtn.addEventListener('click', () => {
         workspace.classList.remove('mobile-chat-open');
+        const legacyBtn = chatHeader.querySelector('button[data-legacy-back-btn="1"]');
+        if (legacyBtn) legacyBtn.click();
       });
     }
 
