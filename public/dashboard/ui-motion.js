@@ -937,6 +937,12 @@
             el.classList.add('legacy-mobile-back');
             el.hidden = true;
             el.style.setProperty('display', 'none', 'important');
+            el.style.setProperty('position', 'fixed', 'important');
+            el.style.setProperty('left', '-9999px', 'important');
+            el.style.setProperty('width', '0', 'important');
+            el.style.setProperty('height', '0', 'important');
+            el.style.setProperty('opacity', '0', 'important');
+            el.style.setProperty('pointer-events', 'none', 'important');
             el.setAttribute('aria-hidden', 'true');
             el.dataset.legacyBackBtn = '1';
           });
@@ -1151,7 +1157,16 @@
     };
 
     const decorateAdminTables = () => {
-      ['advisor-sales-body', 'recent-sales-body', 'staff-table-body'].forEach((id) => {
+      // Envolver cada .admin-table en un contenedor con scroll horizontal limpio en móvil
+    document.querySelectorAll('.admin-table').forEach((table) => {
+      if (table.parentElement && table.parentElement.classList.contains('admin-table-scroll')) return;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'admin-table-scroll';
+      table.parentNode.insertBefore(wrapper, table);
+      wrapper.appendChild(table);
+    });
+
+    ['advisor-sales-body', 'recent-sales-body', 'staff-table-body'].forEach((id) => {
         const tbody = document.getElementById(id);
         if (!tbody) return;
         tbody.querySelectorAll('tr:not(.skel-table-row) td').forEach((td) => {

@@ -4680,3 +4680,127 @@ button[data-legacy-back-btn="1"] {
 :root[data-theme="dark"] .msg-bubble .doc-name {
   color: #f8fafc !important;
 }
+
+
+/* === UI PREMIUM V43: SINGLE BACK LOCK, DARK SELECTS/AUTOFILL & ADMIN TABLE SCROLL === */
+/* 1. Color scheme nativo para controles del navegador (selects, scrollbars) */
+:root {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* 2. Ocultar cualquier botón/enlace legacy en .chat-header incluso si tiene selector por ID */
+.chat-header #back-btn,
+.chat-header #back-to-chats,
+.chat-header #back-to-list,
+.chat-header #mobile-chats-btn,
+.chat-header .back-btn,
+.chat-header .mobile-back,
+.chat-header .legacy-mobile-back,
+.chat-header [data-legacy-back-btn="1"] {
+  display: none !important;
+  position: fixed !important;
+  left: -9999px !important;
+  width: 0 !important;
+  height: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 3. Títulos, inputs, selects y autofill en Panel Admin (Dark Mode) */
+:root[data-theme="dark"] .admin-view h2,
+:root[data-theme="dark"] .admin-view h3,
+:root[data-theme="dark"] .admin-view h4,
+:root[data-theme="dark"] .admin-card h3,
+:root[data-theme="dark"] .admin-card h4 {
+  color: #f8fafc !important;
+}
+
+:root[data-theme="dark"] .admin-view input,
+:root[data-theme="dark"] .admin-view select,
+:root[data-theme="dark"] .staff-form-grid input,
+:root[data-theme="dark"] .staff-form-grid select {
+  background-color: #0b1120 !important;
+  color: #f8fafc !important;
+  border-color: #26354d !important;
+}
+
+:root[data-theme="dark"] .admin-view input:focus,
+:root[data-theme="dark"] .admin-view select:focus,
+:root[data-theme="dark"] .staff-form-grid input:focus,
+:root[data-theme="dark"] .staff-form-grid select:focus {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22) !important;
+}
+
+:root[data-theme="dark"] .admin-view select option,
+:root[data-theme="dark"] .staff-form-grid select option,
+:root[data-theme="dark"] select option {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+/* Evitar que Chrome autofill pinte de blanco/azul claro los inputs en Dark Mode */
+:root[data-theme="dark"] input:-webkit-autofill,
+:root[data-theme="dark"] input:-webkit-autofill:hover,
+:root[data-theme="dark"] input:-webkit-autofill:focus,
+:root[data-theme="dark"] select:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #0b1120 inset !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #f8fafc !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+/* 4. Contenedor de scroll horizontal y columna ACTIONS legible en tabla de Admin */
+.admin-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 4px;
+}
+
+.admin-table {
+  min-width: 580px;
+}
+
+.admin-table th:last-child,
+.admin-table td:last-child {
+  white-space: nowrap;
+  padding-right: 14px;
+}
+
+#staff-table-body td:last-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+#staff-table-body td:last-child button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .staff-form-grid {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+
+  .staff-form-grid input,
+  .staff-form-grid select,
+  .staff-form-grid button[type="submit"] {
+    width: 100% !important;
+    height: 40px !important;
+  }
+}
