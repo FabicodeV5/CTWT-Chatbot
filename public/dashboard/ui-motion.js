@@ -864,6 +864,75 @@
     enhance();
   }
 
+  // --- 10. Mobile Master-Detail Navigation & Chat Header Avatar ---
+  function setupMobileNavigation() {
+    const workspace = document.querySelector('.workspace');
+    const convList = document.getElementById('conversation-list');
+    const chatHeader = document.querySelector('.chat-header');
+    const nameEl = document.getElementById('chat-customer-name');
+    if (!workspace || !chatHeader || !nameEl) return;
+
+    // Agrupar botón Back + Avatar + Info del cliente en la cabecera del chat
+    const infoBlock = nameEl.parentElement;
+    if (infoBlock && !chatHeader.querySelector('.chat-header-identity')) {
+      const identity = document.createElement('div');
+      identity.className = 'chat-header-identity';
+
+      const backBtn = document.createElement('button');
+      backBtn.id = 'mobile-back-btn';
+      backBtn.type = 'button';
+      backBtn.className = 'mobile-back-btn';
+      backBtn.title = 'Back to conversations';
+      backBtn.setAttribute('aria-label', 'Back to conversations');
+      backBtn.innerHTML =
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
+
+      const headerAvatar = document.createElement('div');
+      headerAvatar.id = 'chat-header-avatar';
+      headerAvatar.className = 'chat-header-avatar';
+      headerAvatar.textContent = 'CU';
+
+      chatHeader.insertBefore(identity, infoBlock);
+      identity.append(backBtn, headerAvatar, infoBlock);
+
+      const syncHeaderAvatar = () => {
+        const label = (nameEl.textContent || '').trim() || 'Customer';
+        const [bg, fg] = AVATAR_PALETTE[hashString(label) % AVATAR_PALETTE.length];
+        headerAvatar.style.background = bg;
+        headerAvatar.style.color = fg;
+        headerAvatar.textContent = getInitials(label);
+      };
+
+      const nameObs = new MutationObserver(syncHeaderAvatar);
+      nameObs.observe(nameEl, { childList: true, characterData: true, subtree: true });
+      syncHeaderAvatar();
+
+      backBtn.addEventListener('click', () => {
+        workspace.classList.remove('mobile-chat-open');
+      });
+    }
+
+    // Abrir chat a pantalla completa en móvil al seleccionar una conversación
+    convList?.addEventListener(
+      'click',
+      (e) => {
+        const item = e.target.closest('.conv-item');
+        if (!item) return;
+        workspace.classList.add('mobile-chat-open');
+      },
+      true
+    );
+
+    // Si en móvil tocan el tab "Inbox" estando dentro de un chat, regresar a la lista
+    document.querySelector('.nav-tabs')?.addEventListener('click', (e) => {
+      const tab = e.target.closest('.nav-tab');
+      if (!tab) return;
+      if (window.innerWidth <= 768 && workspace.classList.contains('mobile-chat-open')) {
+        workspace.classList.remove('mobile-chat-open');
+      }
+    });
+  }
+
   function bootMotion() {
     attachSlidingPill('.nav-tabs', '.nav-tab', 7);
     attachSlidingPill('.filter-row', '.filter-btn', 7);
@@ -878,6 +947,7 @@
     setupAccountDropdown();
     setupSkeletonLoaders();
     setupRichMessageBubbles();
+    setupMobileNavigation();
   }
 
   if (document.readyState === 'loading') {
