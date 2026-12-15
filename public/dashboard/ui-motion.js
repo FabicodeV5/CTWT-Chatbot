@@ -909,37 +909,46 @@
 
       // Continuously hide any legacy back button even when app.js toggles inline styles on chat open
       const enforceSingleBackButton = () => {
-        Array.from(
-          chatHeader.querySelectorAll('button, a, [role="button"], [id*="back" i], [id*="chat" i], [class*="back" i], span, div')
-        ).forEach((el) => {
-          if (
-            el.id === 'mobile-back-btn' ||
-            el.id === 'chat-customer-name' ||
-            el.id === 'chat-header-avatar' ||
-            el.closest('#mobile-back-btn') ||
-            el.closest('.chat-actions')
-          ) {
-            return;
-          }
-          const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-          const isLegacyText = /^(←|&larr;)?\s*Chats$/i.test(txt);
-          const isLegacyAttr = /(back|chats-btn)/i.test((el.id || '') + ' ' + (el.className || ''));
-          if (!isLegacyText && !isLegacyAttr) return;
+        const roots = [chatHeader];
+        if (chatHeader.parentElement && !chatHeader.parentElement.classList.contains('chat-panel')) {
+          roots.push(chatHeader.parentElement);
+        }
+        roots.forEach((root) => {
+          Array.from(root.querySelectorAll('button, a, [role="button"], span, div')).forEach((el) => {
+            if (
+              el.id === 'mobile-back-btn' ||
+              el.id === 'chat-customer-name' ||
+              el.id === 'chat-header-avatar' ||
+              el.closest('#mobile-back-btn') ||
+              el.closest('.chat-actions') ||
+              el.contains(chatHeader)
+            ) {
+              return;
+            }
+            const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            const isChatsBack = txt.length <= 16 && /\bChats\b/i.test(txt);
+            const isLegacyHeaderBtn =
+              (el.tagName === 'BUTTON' || el.tagName === 'A') &&
+              el.closest('.chat-header') &&
+              !el.closest('.chat-actions');
 
-          el.classList.add('legacy-mobile-back');
-          el.hidden = true;
-          el.style.setProperty('display', 'none', 'important');
-          el.setAttribute('aria-hidden', 'true');
-          el.dataset.legacyBackBtn = '1';
+            if (!isChatsBack && !isLegacyHeaderBtn) return;
+
+            el.classList.add('legacy-mobile-back');
+            el.hidden = true;
+            el.style.setProperty('display', 'none', 'important');
+            el.setAttribute('aria-hidden', 'true');
+            el.dataset.legacyBackBtn = '1';
+          });
         });
       };
       enforceSingleBackButton();
       const headerBtnObs = new MutationObserver(enforceSingleBackButton);
-      headerBtnObs.observe(chatHeader, {
+      headerBtnObs.observe(chatHeader.parentElement || chatHeader, {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['style', 'class'],
+        attributeFilter: ['style', 'class', 'hidden'],
       });
 
       // Ocultar cualquier botón Back previo en .chat-header para evitar doble flecha en móvil

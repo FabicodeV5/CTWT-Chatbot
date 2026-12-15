@@ -4649,3 +4649,34 @@ button[data-legacy-back-btn="1"] {
   height: 0 !important;
   overflow: hidden !important;
 }
+
+
+/* === UI PREMIUM V42: SINGLE BACK LOCK & DARK PDF ATTACHMENT CONTRAST === */
+.legacy-mobile-back,
+[data-legacy-back-btn="1"],
+.chat-header button:not(#mobile-back-btn):not(.chat-action-btn),
+.chat-header-identity > button:not(#mobile-back-btn),
+.chat-header-identity > a {
+  display: none !important;
+  visibility: hidden !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+}
+
+/* Contraste de tarjetas PDF adjuntas dentro de burbujas en Dark Mode */
+:root[data-theme="dark"] .msg-bubble .doc-card,
+:root[data-theme="dark"] .msg-bubble .pdf-card,
+:root[data-theme="dark"] .msg-bubble .doc-attachment,
+:root[data-theme="dark"] .msg-bubble .attachment-card {
+  background: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+:root[data-theme="dark"] .msg-bubble .doc-card strong,
+:root[data-theme="dark"] .msg-bubble .pdf-card strong,
+:root[data-theme="dark"] .msg-bubble .doc-title,
+:root[data-theme="dark"] .msg-bubble .doc-name {
+  color: #f8fafc !important;
+}

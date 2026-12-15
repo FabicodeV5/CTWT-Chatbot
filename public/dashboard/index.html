@@ -15,10 +15,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/dashboard/styles.css?v=41" />
-  <script src="/dashboard/boot.js?v=41"></script>
-  <script src="/dashboard/app.js?v=41" defer></script>
-  <script src="/dashboard/ui-motion.js?v=41" defer></script>
+  <link rel="stylesheet" href="/dashboard/styles.css?v=42" />
+  <script src="/dashboard/boot.js?v=42"></script>
+  <script src="/dashboard/app.js?v=42" defer></script>
+  <script src="/dashboard/ui-motion.js?v=42" defer></script>
 </head>
 <body>
   <section id="login-view" class="login-view">
@@ -72,10 +72,10 @@
         <div class="sidebar-controls">
           <input id="search-input" type="search" placeholder="Search name, phone, or message..." />
           <div class="filter-row">
-            <button type="button" class="filter-btn active" data-filter="all">All</button>
-            <button type="button" class="filter-btn" data-filter="unread">Unread</button>
-            <button type="button" class="filter-btn" data-filter="human">Human</button>
-            <button type="button" class="filter-btn" data-filter="bot">Bot</button>
+            <button type="button" class="filter-btn active" data-filter="all" hidden style="display:none !important" aria-hidden="true">All</button>
+            <button type="button" class="filter-btn" data-filter="unread" hidden style="display:none !important" aria-hidden="true">Unread</button>
+            <button type="button" class="filter-btn" data-filter="human" hidden style="display:none !important" aria-hidden="true">Human</button>
+            <button type="button" class="filter-btn" data-filter="bot" hidden style="display:none !important" aria-hidden="true">Bot</button>
           </div>
         </div>
         <div id="conversation-list" class="conversation-list"></div>
