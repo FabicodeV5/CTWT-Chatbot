@@ -910,7 +910,7 @@
       // Ocultar cualquier botón Back previo en .chat-header para evitar doble flecha en móvil
       Array.from(chatHeader.querySelectorAll('button')).forEach((btn) => {
         if (btn.id === 'mobile-back-btn' || btn.closest('.chat-actions')) return;
-        btn.style.display = 'none';
+        btn.style.setProperty('display', 'none', 'important');
         btn.setAttribute('aria-hidden', 'true');
         btn.dataset.legacyBackBtn = '1';
       });
@@ -987,6 +987,169 @@
     });
   }
 
+  // --- 12. Executive Login & Admin Panel Polish ---
+  function setupLoginAndAdminPolish() {
+    // A. Login View: Theme toggle sincronizado + Show/Hide Password + Submit feedback
+    const loginView = document.getElementById('login-view');
+    if (loginView && !loginView.dataset.loginPolished) {
+      loginView.dataset.loginPolished = '1';
+
+      const themeCornerBtn = document.createElement('button');
+      themeCornerBtn.id = 'login-theme-btn';
+      themeCornerBtn.type = 'button';
+      themeCornerBtn.className = 'login-theme-btn';
+
+      const syncLoginThemeIcon = () => {
+        const isDark = document.documentElement.dataset.theme === 'dark';
+        themeCornerBtn.title = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+        themeCornerBtn.setAttribute('aria-label', themeCornerBtn.title);
+        themeCornerBtn.innerHTML = isDark
+          ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>'
+          : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+      };
+
+      themeCornerBtn.addEventListener('click', (e) => {
+        const mainToggle = document.getElementById('theme-toggle-btn');
+        if (mainToggle) {
+          mainToggle.dispatchEvent(
+            new MouseEvent('click', {
+              bubbles: true,
+              clientX: e.clientX,
+              clientY: e.clientY,
+            })
+          );
+        } else {
+          const nextDark = document.documentElement.dataset.theme !== 'dark';
+          if (nextDark) {
+            document.documentElement.dataset.theme = 'dark';
+            localStorage.setItem('ctwt_inbox_theme_v1', 'dark');
+          } else {
+            delete document.documentElement.dataset.theme;
+            localStorage.setItem('ctwt_inbox_theme_v1', 'light');
+          }
+        }
+        syncLoginThemeIcon();
+      });
+
+      const themeObs = new MutationObserver(syncLoginThemeIcon);
+      themeObs.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme'],
+      });
+      syncLoginThemeIcon();
+      loginView.appendChild(themeCornerBtn);
+
+      // Show/Hide password toggle en #login-password
+      const pwdInput = document.getElementById('login-password');
+      if (pwdInput && !pwdInput.parentElement.classList.contains('login-pwd-wrap')) {
+        const wrap = document.createElement('div');
+        wrap.className = 'login-pwd-wrap';
+        pwdInput.parentNode.insertBefore(wrap, pwdInput);
+        wrap.appendChild(pwdInput);
+
+        const eyeBtn = document.createElement('button');
+        eyeBtn.type = 'button';
+        eyeBtn.className = 'login-pwd-toggle';
+        eyeBtn.title = 'Show password';
+        eyeBtn.setAttribute('aria-label', 'Show password');
+        const eyeOpen =
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+        const eyeClosed =
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>';
+        eyeBtn.innerHTML = eyeOpen;
+
+        eyeBtn.addEventListener('click', () => {
+          const showing = pwdInput.type === 'text';
+          pwdInput.type = showing ? 'password' : 'text';
+          eyeBtn.innerHTML = showing ? eyeOpen : eyeClosed;
+          eyeBtn.title = showing ? 'Show password' : 'Hide password';
+          eyeBtn.setAttribute('aria-label', eyeBtn.title);
+        });
+
+        wrap.appendChild(eyeBtn);
+      }
+
+      // Feedback visual suave en #login-btn al enviar
+      const loginForm = document.getElementById('login-form');
+      const loginBtn = document.getElementById('login-btn');
+      const loginErr = document.getElementById('login-error');
+      if (loginForm && loginBtn) {
+        loginForm.addEventListener('submit', () => {
+          loginBtn.classList.add('is-submitting');
+          setTimeout(() => loginBtn.classList.remove('is-submitting'), 6000);
+        });
+        if (loginErr) {
+          const errObs = new MutationObserver(() => {
+            loginBtn.classList.remove('is-submitting');
+          });
+          errObs.observe(loginErr, {
+            childList: true,
+            characterData: true,
+            subtree: true,
+            attributes: true,
+          });
+        }
+      }
+    }
+
+    // B. Admin Tables: Badges semánticos (Admin/Agent/Human/Bot/Active) y números tabulares
+    const pillMap = {
+      admin: 'admin',
+      agent: 'agent',
+      staff: 'agent',
+      human: 'human',
+      bot: 'bot',
+      ai: 'bot',
+      active: 'active',
+      enabled: 'active',
+      inactive: 'inactive',
+      disabled: 'inactive',
+    };
+
+    const decorateAdminTables = () => {
+      ['advisor-sales-body', 'recent-sales-body', 'staff-table-body'].forEach((id) => {
+        const tbody = document.getElementById(id);
+        if (!tbody) return;
+        tbody.querySelectorAll('tr:not(.skel-table-row) td').forEach((td) => {
+          if (td.dataset.adminPolished || td.children.length > 0) return;
+          const raw = (td.textContent || '').trim();
+          if (!raw) return;
+          td.dataset.adminPolished = '1';
+
+          const key = raw.toLowerCase();
+          if (pillMap[key]) {
+            const label = raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+            td.innerHTML =
+              '<span class="admin-pill pill-' + pillMap[key] + '">' + escapeHtml(label) + '</span>';
+            return;
+          }
+
+          if (/^(GYD|USD)\s*[\d,.]+$/i.test(raw) || /^\d[\d,.]*$/.test(raw)) {
+            td.classList.add('td-numeric');
+          }
+        });
+      });
+    };
+
+    ['advisor-sales-body', 'recent-sales-body', 'staff-table-body'].forEach((id) => {
+      const tbody = document.getElementById(id);
+      if (!tbody) return;
+      const obs = new MutationObserver(decorateAdminTables);
+      obs.observe(tbody, { childList: true, subtree: true });
+    });
+    decorateAdminTables();
+
+    // Icono SVG en botón Export CSV si no tiene icono
+    const exportBtn = document.getElementById('export-csv-btn');
+    if (exportBtn && !exportBtn.querySelector('svg')) {
+      const label = (exportBtn.textContent || 'Export CSV').trim();
+      exportBtn.innerHTML =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg><span>' +
+        escapeHtml(label) +
+        '</span>';
+    }
+  }
+
   function bootMotion() {
     attachSlidingPill('.nav-tabs', '.nav-tab', 7);
     attachSlidingPill('.filter-row', '.filter-btn', 7);
@@ -1003,6 +1166,7 @@
     setupRichMessageBubbles();
     setupMobileNavigation();
     setupModalPolish();
+    setupLoginAndAdminPolish();
   }
 
   if (document.readyState === 'loading') {
